@@ -26,9 +26,9 @@ export function startShell(bg = "#0b1026"): Shell {
   const root = document.createElement("div");
   root.className = "arena-root";
   root.style.background = bg;
-  document.body.appendChild(root);
 
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
+  document.body.appendChild(root);
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, desktop ? 2 : 1.5));
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -48,6 +48,7 @@ export function startShell(bg = "#0b1026"): Shell {
 
   const size = (): { w: number; h: number } => ({ w: Math.max(1, root.clientWidth), h: Math.max(1, root.clientHeight) });
   const resize = (): void => {
+    if (disposed) return;
     const { w, h } = size();
     renderer.setSize(w, h, false);
     resizers.forEach((f) => f());
@@ -61,7 +62,6 @@ export function startShell(bg = "#0b1026"): Shell {
   window.addEventListener("orientationchange", onResize);
 
   const onVisibility = (): void => {
-    if (document.hidden) isPaused = true;
     last = performance.now();
   };
   document.addEventListener("visibilitychange", onVisibility);
@@ -71,7 +71,7 @@ export function startShell(bg = "#0b1026"): Shell {
     raf = requestAnimationFrame(frame);
     const dt = Math.min((now - last) / 1000, 1 / 20);
     last = now;
-    if (isPaused) return;
+    if (isPaused || document.hidden) return;
     elapsed += dt;
     for (const f of frames) f(dt, elapsed);
   };

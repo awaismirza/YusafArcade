@@ -8,16 +8,12 @@ import { gameAudio } from "../audio/sfx";
 import { setTouchChrome } from "../input/touchChrome";
 import { addMenuButton, Btn, FONT, makeButton, pollEndTaps, resetTaps, showGameOver, showLevelPicker } from "../ui/arcadeKit";
 import { ChoiceBoard } from "../ui/choiceBoard";
-import { EMOJI, numberSequence, shapeSequence } from "../games/rounds/pattern";
+import { patternMission } from "../games/rounds/pattern";
 
-const ROUNDS = 10;
-
-function rnd(a: number, b: number): number {
-  return Phaser.Math.Between(a, b);
-}
+const ROUNDS = 15;
 
 export class PatternScene extends Phaser.Scene {
-  private tier = 0;
+  private tier: 0 | 1 = 0;
   private round = 0;
   private correct = 0;
   private streak = 0;
@@ -53,7 +49,10 @@ export class PatternScene extends Phaser.Scene {
   create(): void {
     setTouchChrome("hidden");
     setGradientBackground(this, PALETTES.pattern);
-    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => setTouchChrome("hidden"));
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      gameAudio.stopMusic();
+      setTouchChrome("hidden");
+    });
 
     this.title = addChip(this, GAME_WIDTH / 2, 34, { width: 200 });
     this.scoreText = addChip(this, GAME_WIDTH - 100, 34, { icon: "⭐", width: 150 });
@@ -64,7 +63,7 @@ export class PatternScene extends Phaser.Scene {
       if (!this.dead) this.scene.start("Menu");
     });
 
-    showLevelPicker(this, "Pattern Master 🔍", "Find the rule and pick what comes next!\nNumber patterns and shape patterns.", (tier) => {
+    showLevelPicker(this, "Pattern Master 🔍", "Predict the next tile, fill the gap, then repair a broken pattern.\nFive puzzles per chapter.", (tier) => {
       this.tier = tier;
       gameAudio.unlock();
       gameAudio.startMusic();
@@ -94,58 +93,29 @@ export class PatternScene extends Phaser.Scene {
       return;
     }
     this.round += 1;
-    this.title.setText(`Puzzle ${this.round} of ${ROUNDS}`);
+    const chapter = this.round <= 5 ? "Predict" : this.round <= 10 ? "Fill the gap" : "Repair";
+    this.title.setText(`${chapter} · ${this.round}/${ROUNDS}`);
     this.scoreText.setText(`Score ${this.score}`);
 
-    const numberMode = Math.random() < (this.tier === 0 ? 0.5 : 0.65);
-    let explain = "";
-    let opts: string[] = [];
-    let correct = 0;
-    let cols = 2;
-    let w = 300;
-    let fontSize = 34;
-
-    if (numberMode) {
-      const { terms, rule } = numberSequence(this.tier as 0 | 1, Math.random);
-      const shownTerms = terms.slice(0, 5);
-      const answer = terms[5];
-      const startX = GAME_WIDTH / 2 - (shownTerms.length * 104) / 2 + 52 - 52;
-      shownTerms.forEach((n, i) => this.box(startX + i * 104, 170, String(n), 34));
-      this.box(startX + 5 * 104, 170, "?", 44, 0x7c3aed);
-      const set = new Set<number>([answer]);
-      let guard = 0;
-      while (set.size < 4 && guard++ < 100) {
-        const v = answer + rnd(-Math.max(3, Math.round(answer * 0.3)), Math.max(3, Math.round(answer * 0.3)));
-        if (v > 0 && v !== answer) set.add(v);
-      }
-      const vals = Phaser.Utils.Array.Shuffle([...set]);
-      opts = vals.map(String);
-      correct = vals.indexOf(answer);
-      explain = `Rule: ${rule}. The answer is ${answer}.`;
-    } else {
-      const { items, unit } = shapeSequence(this.tier as 0 | 1, Math.random);
-      const shownItems = items.slice(0, 7);
-      const answer = items[7];
-      const startX = GAME_WIDTH / 2 - (8 * 100) / 2 + 50;
-      shownItems.forEach((s, i) => this.box(startX + i * 100, 170, s, 44));
-      this.box(startX + 7 * 100, 170, "?", 44, 0x7c3aed);
-      const pool = [...new Set(EMOJI.filter((e) => e !== answer))];
-      const wrong = Phaser.Utils.Array.Shuffle(pool).slice(0, 3);
-      const all = Phaser.Utils.Array.Shuffle([answer, ...wrong]);
-      opts = all;
-      correct = all.indexOf(answer);
-      cols = 4;
-      w = 190;
-      fontSize = 52;
-      explain = `The pattern ${unit.join(" ")} repeats. Next is ${answer}.`;
+    const mission = patternMission(this.tier, this.round, Math.random);
+    const { tiles, target, options: opts, answer } = mission;
+    const correct = opts.indexOf(answer);
+    const cols = mission.symbols ? 4 : 2;
+    const w = mission.symbols ? 190 : 300;
+    const fontSize = mission.symbols ? 50 : 34;
+    const explain = `${mission.rule} The tile is ${answer}.`;
+    const startX = GAME_WIDTH / 2 - (tiles.length - 1) * 50;
+    tiles.forEach((tile, i) => this.box(startX + i * 100, 170, tile, mission.symbols ? 44 : 34, i === target ? 0x7c3aed : 0x312e81));
+    if (mission.kind === "repair") {
+      this.shown.push(this.add.text(startX + target * 100, 222, "▲ FIX", {fontFamily: FONT, fontSize: "17px", color: "#fde68a"}).setOrigin(0.5));
     }
 
     const label = this.add
-      .text(GAME_WIDTH / 2, 100, numberMode ? "What number comes next?" : "What comes next?", { fontFamily: FONT, fontSize: "22px", color: "#c7d2fe" })
+      .text(GAME_WIDTH / 2, 100, mission.prompt, { fontFamily: FONT, fontSize: "22px", color: "#c7d2fe" })
       .setOrigin(0.5);
     this.shown.push(label);
 
-    this.board = new ChoiceBoard(this, GAME_WIDTH / 2, 262, cols, w, 76);
+    this.board = new ChoiceBoard(this, GAME_WIDTH / 2, 274, cols, w, 76);
     this.board.show(
       opts,
       correct,

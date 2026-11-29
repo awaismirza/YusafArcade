@@ -104,6 +104,19 @@ export const HOLES: Hole[] = [
   },
 ];
 
+/** The coastal sprint keeps a full scorecard short enough for a quick round. */
+export const COASTAL: Hole[] = [
+  { ...base, name: "Breakwater", par: 3, tee: { x: 1, y: 9 }, cup: { x: 5, y: 1.5 },
+    fairway: [R(0, 0, 6.5, 10.5)], water: [R(0, 4.5, 3.5, 1.5)], bumpers: [{ x: 5.4, y: 6.5, r: 0.48 }] },
+  { ...base, name: "Lighthouse Bend", par: 3, tee: { x: 1.5, y: 9 }, cup: { x: 7.5, y: 2 },
+    fairway: [R(0, 0, 3.5, 10.5), R(0, 0, 9, 4)],
+    movers: [{ kind: "spin", x: 3.8, y: 2, len: 1.25, width: 0.24, period: 3.6 }] },
+  { ...base, name: "Tide Lock", par: 4, tee: { x: 3.5, y: 11 }, cup: { x: 3.5, y: 1.5 },
+    fairway: [R(0, 0, 7, 12)], sand: [R(0, 6, 2, 2)], water: [R(5, 3, 2, 2)],
+    slopes: [{ ...R(0, 4, 4, 1.5), ax: 1.6, ay: 0 }],
+    movers: [{ kind: "slide", x: 3.5, y: 8.5, w: 2, h: 0.4, dx: 1, dy: 0, amp: 2, period: 4.2 }] },
+];
+
 /**
  * Walls along the outline of a hole's fairway (cells of 0.5 that are inside, next to cells that are outside),
  * plus its blocks. Thickness 0.2, placed just outside the playable ground.

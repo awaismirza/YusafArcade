@@ -33,7 +33,12 @@ function arenaScene(key: string, loading: string, load: () => Promise<{ start: S
           this.dispose = start(() => this.scene.start("Menu"));
           text.destroy();
         })
-        .catch(() => text.setText("Sorry, this 3D game could not start on this device."));
+        .catch(() => {
+          if (this.closed) return;
+          text.setText("This game needs WebGL 2.\nTap here to return to the arcade.")
+            .setAlign("center").setInteractive({ useHandCursor: true })
+            .once("pointerdown", () => this.scene.start("Menu"));
+        });
     }
   };
 }
@@ -43,3 +48,7 @@ export const BombsScene = arenaScene("Bombs", "Building the arena… 💣", () =
 export const HockeyScene = arenaScene("Hockey", "Polishing the ice… 🏒", () => import("../arena/hockey/app"));
 export const TanksScene = arenaScene("Tanks", "Rolling out the tanks… 🛡️", () => import("../arena/tanks/app"));
 export const GolfScene = arenaScene("Golf", "Mowing the greens… ⛳", () => import("../arena/golf/app"));
+export const RelayScene = arenaScene("Relay", "Preparing the glider…", () => import("../arena/relay/app"));
+export const TideScene = arenaScene("Tide", "Loading the harbour…", () => import("../arena/tide/app"));
+export const PrismScene = arenaScene("Prism", "Lighting the foundry…", () => import("../arena/prism/app"));
+export const MoonScene = arenaScene("Moon", "Loading lunar cargo…", () => import("../arena/moon/app"));

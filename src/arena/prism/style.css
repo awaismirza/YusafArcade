@@ -1,0 +1,8 @@
+.prism-foundry .ar-card{background:linear-gradient(140deg,#103f49f5,#0a2936f5);border:1px solid #ad8a5c;max-width:min(440px,92vw)}
+.prism-foundry .ar-card h2{color:#ffdda1}
+.prism-foundry .ar-scrim{background:rgba(2,13,20,.46)}
+.prism-foundry .ar-chip,.prism-foundry .ar-exit,.prism-guide{background:#102c35e8;border:1px solid #85adad80}
+.prism-guide{position:absolute;bottom:max(10px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);border-radius:20px;padding:7px 13px;white-space:nowrap;font-size:clamp(12px,2.4vmin,17px);font-weight:800;color:#e2f4ec;pointer-events:none}
+.prism-targets{position:absolute;inset:0;pointer-events:none}
+.prism-mirror{position:absolute;background:transparent;border:0;padding:0;pointer-events:auto;transform:translate(-50%,-50%);border-radius:50%;cursor:pointer;touch-action:manipulation}
+.prism-mirror:focus-visible{outline:3px solid #fff;outline-offset:1px}

@@ -1,6 +1,6 @@
 /** Air Hockey physics. Run with: npm test */
 import assert from "node:assert/strict";
-import { aiMove, clampPaddle, MAX_SPEED, newPuck, Paddle, PADDLE_R, PUCK_R, stepPuck, TABLE } from "../src/arena/hockey/physics";
+import { aiMove, goalPoints, clampPaddle, MAX_SPEED, newPuck, Paddle, PADDLE_R, PUCK_R, stepPuck, TABLE } from "../src/arena/hockey/physics";
 
 let passed = 0;
 const check = (name: string, fn: () => void): void => {
@@ -76,6 +76,16 @@ check("computer paddle moves towards a puck in its half and home otherwise", () 
   far.y = 3;
   const home = aiMove(far, still(2, -1), 1, 1);
   assert.ok(home.y < -1, "returns towards its goal");
+});
+
+
+check("a side-wall rebound earns a double only for the last striker in the cup", () => {
+  const puck = { ...newPuck(), x: TABLE.w / 2 - PUCK_R - 0.02, vx: 8, striker: 0 };
+  assert.equal(goalPoints(puck, 0, true), 1);
+  stepPuck(puck, [], 0.04);
+  assert.equal(goalPoints(puck, 0, true), 2);
+  assert.equal(goalPoints(puck, 1, true), 1);
+  assert.equal(goalPoints(puck, 0, false), 1);
 });
 
 console.log(`${passed} hockey physics checks passed.`);

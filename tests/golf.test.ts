@@ -1,7 +1,7 @@
 /** Mini Golf physics and courses. Run with: npm test */
 import assert from "node:assert/strict";
 import { mulberry32 } from "../src/arena/kit/math";
-import { HOLES, holeWalls, onFairway } from "../src/arena/golf/course";
+import { COASTAL, HOLES, holeWalls, onFairway } from "../src/arena/golf/course";
 import { Ball, planShot, simulateShot, stepBall } from "../src/arena/golf/physics";
 
 let passed = 0;
@@ -48,7 +48,7 @@ check("the cup only captures a slow ball", () => {
 });
 
 check("every hole can be finished within 10 shots by the planner", () => {
-  for (const [i, h] of HOLES.entries()) {
+  for (const [i, h] of [...HOLES, ...COASTAL].entries()) {
     const rng = mulberry32(100 + i);
     let at = { ...h.tee };
     let t = 0;

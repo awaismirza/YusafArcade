@@ -96,6 +96,23 @@ export function createGame(players: number, seed: number): Game {
   return { cells, hidden, powers: new Map(), players: ps, bombs: [], flames: [], time: 0 };
 }
 
+export const CRYSTAL_COUNT = 5;
+
+/** Five marked crates, spread through the mine from the entrance to its far side. */
+export function markCrystalCrates(g: Game): number[] {
+  const crates = Array.from(g.cells.keys()).filter(cell => g.cells[cell] === CRATE);
+  if (crates.length < CRYSTAL_COUNT) {
+    for (let cell = 0; crates.length < CRYSTAL_COUNT && cell < g.cells.length; cell++) {
+      if (g.cells[cell] === EMPTY && cx(cell) + cy(cell) > 3) {
+        g.cells[cell] = CRATE;
+        crates.push(cell);
+      }
+    }
+    crates.sort((a, b) => a - b);
+  }
+  return Array.from({ length: CRYSTAL_COUNT }, (_, i) => crates[Math.floor((i + 0.5) * crates.length / CRYSTAL_COUNT)]);
+}
+
 /** The cell a player counts as standing in (the nearer of the two while moving). */
 export function playerCell(p: Player): number {
   return p.t < 0.5 ? idx(p.x, p.y) : idx(p.tx, p.ty);

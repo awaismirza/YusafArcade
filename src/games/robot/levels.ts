@@ -2,8 +2,8 @@
 import type { Rng } from "../rounds/types";
 
 export type Pt = { x: number; y: number };
-export type Level = { start: Pt; goal: Pt; walls: string[]; maxCmds: number; shortest: number };
-export const LEVEL_COUNT = 12;
+export type Level = { start: Pt; goal: Pt; walls: string[]; beacons: Pt[]; maxCmds: number; shortest: number };
+export const LEVEL_COUNT = 18;
 export const MAX_SLOTS = 12;
 
 const key = (p: Pt): string => `${p.x},${p.y}`;
@@ -52,7 +52,7 @@ export function makeLevel(tier: 0 | 1, level: number, size: number, rng: Rng): L
   const length = tier === 0 ? Math.min(10, 2 + level) : Math.min(11, 4 + level);
   let path: Pt[] | null = null;
   for (let i = 0; i < 400 && !path; i++) path = walk(size, length, rng);
-  if (!path) path = [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 2, y: 0 }];
+  if (!path) path = Array.from({ length: size }, (_, x) => ({ x, y: 0 }));
   const start = path[0];
   const goal = path[path.length - 1];
   const onPath = new Set(path.map(key));
@@ -63,7 +63,10 @@ export function makeLevel(tier: 0 | 1, level: number, size: number, rng: Rng): L
     const p = { x: Math.floor(rng() * size), y: Math.floor(rng() * size) };
     if (!onPath.has(key(p))) walls.add(key(p));
   }
-  const shortest = shortestPath(size, walls, start, goal);
+  const count = level >= 10 ? 2 : level >= 4 ? 1 : 0;
+  const beacons = Array.from({ length: count }, (_, i) => path[Math.floor((i + 1) * path.length / (count + 1))]);
+  const stops = [start, ...beacons, goal];
+  const shortest = stops.slice(1).reduce((sum, stop, i) => sum + shortestPath(size, walls, stops[i], stop), 0);
   const slack = level >= 7 ? 2 : tier === 0 ? 4 : 3;
-  return { start, goal, walls: [...walls], maxCmds: Math.min(MAX_SLOTS, shortest + slack), shortest };
+  return { start, goal, beacons, walls: [...walls], maxCmds: Math.min(MAX_SLOTS, shortest + slack), shortest };
 }

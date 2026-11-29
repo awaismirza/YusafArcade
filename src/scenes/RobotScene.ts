@@ -3,7 +3,7 @@ import { setGradientBackground } from "../ui/background";
 import { addChip, Chip } from "../ui/chips";
 import { PALETTES } from "../ui/palettes";
 import { RoundTile } from "../ui/roundTile";
-import { LEVEL_COUNT, makeLevel } from "../games/robot/levels";
+import { LEVEL_COUNT, MAX_SLOTS, makeLevel } from "../games/robot/levels";
 import { GAME_WIDTH } from "../config";
 import { gameAudio } from "../audio/sfx";
 import { setTouchChrome } from "../input/touchChrome";
@@ -14,7 +14,7 @@ const DX = [0, 1, 0, -1];
 const DY = [-1, 0, 1, 0];
 const ARROWS = ["⬆️", "➡️", "⬇️", "⬅️"];
 const LEVELS = LEVEL_COUNT;
-const MAX_SLOTS = 12;
+
 
 type Pt = { x: number; y: number };
 
@@ -26,6 +26,9 @@ export class RobotScene extends Phaser.Scene {
   private score = 0;
   private start: Pt = { x: 0, y: 0 };
   private goal: Pt = { x: 0, y: 0 };
+  private beacons: Pt[] = [];
+  private beaconLabels: Phaser.GameObjects.Text[] = [];
+  private instruction!: Phaser.GameObjects.Text;
   private walls = new Set<string>();
   private pathLen = 0;
   private maxCmds = 8;
@@ -49,6 +52,7 @@ export class RobotScene extends Phaser.Scene {
 
   init(): void {
     this.level = 0;
+    this.beaconLabels = [];
     this.score = 0;
     this.program = [];
     this.running = false;
@@ -63,13 +67,16 @@ export class RobotScene extends Phaser.Scene {
   create(): void {
     setTouchChrome("hidden");
     setGradientBackground(this, PALETTES.robot);
-    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => setTouchChrome("hidden"));
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      gameAudio.stopMusic();
+      setTouchChrome("hidden");
+    });
 
     this.title = addChip(this, GAME_WIDTH / 2, 34, { width: 200 });
     this.scoreText = addChip(this, GAME_WIDTH - 100, 34, { icon: "⭐", width: 150 });
     this.scoreText.setText("Score 0");
     this.add.text(GAME_WIDTH - 100, 74, `🏆 Best ${getBest("robot")}`, { fontFamily: FONT, fontSize: "16px", color: "#fde68a" }).setOrigin(0.5);
-    this.add.text(GAME_WIDTH / 2, 70, "Program the robot to reach the ⭐ — then press Run!", { fontFamily: FONT, fontSize: "19px", color: "#99f6e4" }).setOrigin(0.5);
+    this.instruction = this.add.text(GAME_WIDTH / 2, 70, "Program the robot to reach the ⭐ — then press Run!", { fontFamily: FONT, fontSize: "19px", color: "#99f6e4" }).setOrigin(0.5);
     this.limitText = this.add.text(770, 120, "", { fontFamily: FONT, fontSize: "17px", color: "#ccfbf1" }).setOrigin(0.5);
     this.msg = this.add
       .text(770, 495, "", { fontFamily: FONT, fontSize: "18px", color: "#fde047", align: "center", wordWrap: { width: 300 } })
@@ -109,7 +116,7 @@ export class RobotScene extends Phaser.Scene {
       if (!this.dead) this.scene.start("Menu");
     });
 
-    showLevelPicker(this, "Code the Robot 🤖", "Give the robot step-by-step arrow commands.\nAvoid the rocks and reach the star in 12 levels!", (tier) => {
+    showLevelPicker(this, "Code the Robot 🤖", "Program 18 delivery routes.\nVisit numbered beacons in order, then reach the star.", (tier) => {
       this.tier = tier;
       this.size = tier === 0 ? 5 : 6;
       this.cs = tier === 0 ? 64 : 62;
@@ -147,6 +154,9 @@ export class RobotScene extends Phaser.Scene {
     this.msg.setText("");
 
     const lv = makeLevel(this.tier, this.level, this.size, Math.random);
+    this.beacons = lv.beacons;
+    this.beaconLabels = [];
+    this.instruction.setText(this.beacons.length ? `Visit ${this.beacons.length === 1 ? "①" : "① then ②"} before reaching the ⭐` : "Program the robot to reach the ⭐ — then press Run!");
     this.start = lv.start;
     this.goal = lv.goal;
     this.pathLen = lv.shortest;
@@ -165,6 +175,12 @@ export class RobotScene extends Phaser.Scene {
       const [x, y] = k.split(",").map(Number);
       const c = this.cell({ x, y });
       this.levelObjs.push(this.add.text(c.x, c.y, "🪨", { fontFamily: FONT, fontSize: `${this.cs * 0.6}px` }).setOrigin(0.5).setDepth(3));
+    });
+    this.beacons.forEach((p, i) => {
+      const c = this.cell(p);
+      const label = this.add.text(c.x, c.y, i === 0 ? "①" : "②", { fontFamily: FONT, fontSize: "42px", color: "#5b21b6", fontStyle: "800" }).setOrigin(0.5).setDepth(3);
+      this.beaconLabels.push(label);
+      this.levelObjs.push(label);
     });
     const gc = this.cell(this.goal);
     this.levelObjs.push(this.add.text(gc.x, gc.y, "⭐", { fontFamily: FONT, fontSize: `${this.cs * 0.62}px` }).setOrigin(0.5).setDepth(3));
@@ -186,7 +202,7 @@ export class RobotScene extends Phaser.Scene {
   }
 
   private add_(d: Dir): void {
-    if (this.running || this.dead || !this.robot) return;
+    if (this.running || this.dead || this.level === 0 || !this.robot) return;
     if (this.program.length >= this.maxCmds) {
       this.msg.setText("No more room — remove a command first.");
       return;
@@ -209,26 +225,28 @@ export class RobotScene extends Phaser.Scene {
   }
 
   private resetRobot(): void {
-    if (this.running || !this.robot) return;
+    if (this.running || this.level === 0 || !this.robot) return;
     const sc = this.cell(this.start);
     this.robot.setPosition(sc.x, sc.y);
+    this.beaconLabels.forEach(label => label.setAlpha(1));
   }
 
   private run(): void {
-    if (this.running || this.dead || !this.robot) return;
+    if (this.running || this.dead || this.level === 0 || !this.robot) return;
     if (this.program.length === 0) {
       this.msg.setText("Add some arrow commands first!");
       return;
     }
+    this.resetRobot();
     this.running = true;
     this.msg.setText("");
-    this.resetRobot();
+    let nextBeacon = 0;
     let pos = { ...this.start };
     const cmds = [...this.program];
 
     const step = (i: number): void => {
       if (i >= cmds.length) {
-        this.fail("The robot stopped before reaching the star.");
+        this.fail(nextBeacon < this.beacons.length ? `Visit beacon ${nextBeacon + 1} before the star.` : "The robot stopped before reaching the star.");
         return;
       }
       const next = { x: pos.x + DX[cmds[i]], y: pos.y + DY[cmds[i]] };
@@ -247,7 +265,13 @@ export class RobotScene extends Phaser.Scene {
         y: c.y,
         duration: 260,
         onComplete: () => {
-          if (pos.x === this.goal.x && pos.y === this.goal.y) this.success();
+          const beacon = this.beacons[nextBeacon];
+          if (beacon && pos.x === beacon.x && pos.y === beacon.y) {
+            this.beaconLabels[nextBeacon].setAlpha(0.4);
+            nextBeacon++;
+            gameAudio.coin();
+          }
+          if (nextBeacon === this.beacons.length && pos.x === this.goal.x && pos.y === this.goal.y) this.success(i + 1);
           else this.time.delayedCall(80, () => step(i + 1));
         },
       });
@@ -265,8 +289,8 @@ export class RobotScene extends Phaser.Scene {
     });
   }
 
-  private success(): void {
-    const extra = Math.max(0, this.program.length - this.pathLen);
+  private success(used: number): void {
+    const extra = Math.max(0, used - this.pathLen);
     const pts = Math.max(5, 20 - extra * 2);
     this.score += pts;
     this.scoreText.setText(`Score ${this.score}`);

@@ -5,7 +5,7 @@
 
 export type TrackDef = {
   name: string;
-  theme: "grass" | "desert" | "snow";
+  theme: "grass" | "desert" | "snow" | "city";
   width: number;
   /** Control points of the centre line, in driving order. */
   points: [number, number][];
@@ -51,6 +51,14 @@ export const TRACKS: TrackDef[] = [
     points: [[0, 26], [-34, 30], [-50, 8], [-38, -18], [-12, -14], [0, -34], [26, -40], [48, -22], [44, 0], [22, 2], [14, 14], [34, 22], [22, 36]],
     boosts: [0.15, 0.6],
     items: [0.33, 0.85],
+  },
+  {
+    name: "Midnight Marina",
+    theme: "city",
+    width: 9,
+    points: [[0, 32], [-35, 32], [-51, 18], [-51, -14], [-34, -30], [-12, -30], [-2, -10], [15, -10], [22, -32], [45, -32], [55, -12], [43, 6], [49, 24], [30, 34]],
+    boosts: [0.06, 0.4, 0.73],
+    items: [0.22, 0.55, 0.88],
   },
 ];
 

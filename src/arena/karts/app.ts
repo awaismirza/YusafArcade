@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { gameAudio } from "../../audio/sfx";
 import { addPadButton, Keys, KEYMAPS, PadButton } from "../kit/controls";
 import { mulberry32 } from "../kit/math";
+import { courseRecord } from "../kit/record";
 import { startShell } from "../kit/shell";
 import { Confetti, disposeScene, gradientTexture, mat } from "../kit/three";
 import { addExitButton, el, PLAYER_COLORS, PLAYER_HEX, PLAYER_NAMES, showGameOver, showPicker, toast } from "../kit/ui";
@@ -10,6 +11,7 @@ import { buildTrack, locate, Track, TrackDef, TRACKS } from "./track";
 
 type Mode = { humans: number; karts: number; level: number };
 const THEMES = {
+  city: { sky: ["#14143e", "#d46392"], ground: 0x303853, fog: 0x976899, deco: 0x475180 },
   grass: { sky: ["#7dd3fc", "#e0f2fe"], ground: 0x4d9b3a, fog: 0xcfeefd, deco: 0x15803d },
   desert: { sky: ["#fb923c", "#fde68a"], ground: 0xd9a35b, fog: 0xfcd9a0, deco: 0x4d7c0f },
   snow: { sky: ["#93c5fd", "#f1f5f9"], ground: 0xf1f5f9, fog: 0xe2e8f0, deco: 0x14532d },
@@ -185,6 +187,16 @@ export function start(onExit: () => void): () => void {
   });
   shell.addCleanup(() => [asphalt, curbTex, checker, chevron, questionTex].forEach((t) => t.dispose()));
 
+  const towerTex = canvasTex(32, 64, g => {
+    g.fillStyle = "#1b223e";
+    g.fillRect(0, 0, 32, 64);
+    for (let y = 3; y < 61; y += 6) for (let x = 3; x < 30; x += 7) {
+      g.fillStyle = (x + y) % 5 ? "#93bef9" : "#2f4367";
+      g.fillRect(x, y, 4, 2);
+    }
+  });
+  shell.addCleanup(() => towerTex.dispose());
+
   // ---------------------------------------------------------------- build the world for a track
   const buildWorld = (): void => {
     for (const c of [...world.children]) {
@@ -192,6 +204,7 @@ export function start(onExit: () => void): () => void {
       disposeScene(c);
     }
     const th = THEMES[def.theme];
+    const city = def.theme === "city";
     if (scene.background instanceof THREE.Texture) scene.background.dispose();
     scene.background = gradientTexture(th.sky[0], th.sky[1]);
     scene.fog = new THREE.Fog(th.fog, 60, 190);
@@ -232,7 +245,7 @@ export function start(onExit: () => void): () => void {
     const n = 160;
     const dummy = new THREE.Object3D();
     const top =
-      def.theme === "desert"
+      city ? new THREE.InstancedMesh(new THREE.BoxGeometry(3.4, 11, 3.4), mat(0xffffff, { map: towerTex, emissiveMap: towerTex, emissive: 0x878bba }), n) : def.theme === "desert"
         ? new THREE.InstancedMesh(new THREE.CylinderGeometry(0.5, 0.6, 3.2, 8), mat(0x4d7c0f), n)
         : new THREE.InstancedMesh(new THREE.ConeGeometry(1.6, 4, 7), mat(th.deco), n);
     const trunk = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.25, 0.35, 1.2, 6), mat(def.theme === "desert" ? 0xb45309 : 0x7c2d12), n);
@@ -243,7 +256,7 @@ export function start(onExit: () => void): () => void {
       const loc = locate(track, x, z);
       if (Math.abs(loc.side) < track.width / 2 + 5 || Math.hypot(x - track.xs[loc.i], z - track.zs[loc.i]) < track.width / 2 + 5) continue;
       const s = 0.8 + rng() * 0.8;
-      dummy.position.set(x, def.theme === "desert" ? 1.6 * s : 3 * s, z);
+      dummy.position.set(x, city ? 5.5 * s : def.theme === "desert" ? 1.6 * s : 3 * s, z);
       dummy.scale.setScalar(s);
       dummy.rotation.y = rng() * 6;
       dummy.updateMatrix();
@@ -254,9 +267,10 @@ export function start(onExit: () => void): () => void {
       placed++;
     }
     top.count = trunk.count = placed;
+    trunk.visible = !city;
     world.add(top, trunk);
     // mountains far away
-    const hillM = mat(def.theme === "snow" ? 0xcbd5e1 : def.theme === "desert" ? 0xc2410c : 0x3f6212, { roughness: 1, flatShading: true });
+    const hillM = mat(city ? 0x524969 : def.theme === "snow" ? 0xcbd5e1 : def.theme === "desert" ? 0xc2410c : 0x3f6212, { roughness: 1, flatShading: true });
     for (let i = 0; i < 14; i++) {
       const a = (i / 14) * Math.PI * 2;
       const hill = new THREE.Mesh(new THREE.ConeGeometry(18 + (i % 3) * 8, 26 + (i % 4) * 9, 6), hillM);
@@ -299,6 +313,10 @@ export function start(onExit: () => void): () => void {
       pos.style.borderColor = PLAYER_COLORS[p];
       const lap = el("div", "ar-chip", "", box);
       const item = el("div", "ar-chip", "", box);
+      if (mode.karts === 1) {
+        const best = courseRecord(def.name);
+        item.textContent = best ? `Best ${best.toFixed(2)}s` : "First time trial";
+      }
       huds.push({ box, lap, pos, item });
       if (!shell.desktop) {
         const base = split ? (p === 0 ? 0 : 50) : 0;
@@ -306,6 +324,7 @@ export function start(onExit: () => void): () => void {
         const left = addPadButton(root, { left: `calc(${base}% + 14px)`, bottom: "16px" }, "◀", PLAYER_COLORS[p], 1.05);
         const right = addPadButton(root, { left: `calc(${base}% + 14px + 19vmin)`, bottom: "16px" }, "▶", PLAYER_COLORS[p], 1.05);
         const item2 = addPadButton(root, { left: `calc(${base + width}% - 14px - 19vmin)`, bottom: "16px" }, "🎁", "#7c3aed", 1.05);
+        if (mode.karts === 1) item2.el.style.display = "none";
         pads.push({ left, right, item: item2 });
       }
     }
@@ -366,6 +385,7 @@ export function start(onExit: () => void): () => void {
     track = buildTrack(def);
     buildWorld();
     race = createRace(track, mode.karts);
+    if (mode.karts === 1) race.boxes = [];
     kartMeshes.forEach((m) => {
       scene.remove(m);
       disposeScene(m);
@@ -426,9 +446,12 @@ export function start(onExit: () => void): () => void {
         : humanBest === winner
           ? "You won the race! 🏆"
           : `You came ${ordinal(order.indexOf(0))}!`;
+    const trial = mode.karts === 1;
+    const time = race.karts[0].finished;
+    const best = trial && time ? courseRecord(def.name, time) : null;
     showGameOver(root, {
-      title,
-      detail: order.map((id, i) => `${ordinal(i)} ${name(id)}${race.karts[id].finished !== null ? ` ${race.karts[id].finished!.toFixed(1)}s` : ""}`).join("\n"),
+      title: trial ? "Time trial complete" : title,
+      detail: trial && time ? `${def.name} · ${time.toFixed(2)}s${best ? ` · Best ${best.toFixed(2)}s` : ""}` : order.map((id, i) => `${ordinal(i)} ${name(id)}${race.karts[id].finished !== null ? ` ${race.karts[id].finished!.toFixed(1)}s` : ""}`).join("\n"),
       onAgain: () => {
         gameAudio.startMusic();
         setupRace();
@@ -443,8 +466,9 @@ export function start(onExit: () => void): () => void {
       title: "Turbo Karts 🏎️",
       subtitle: shell.desktop
         ? "3 laps! Hit the yellow arrows to boost and grab 🎁 boxes for rockets and bananas.\nRed: A D steer, S brake, Space item · Blue: ← → steer, ↓ brake, Enter item"
-        : "3 laps! Your kart drives itself forward: steer with ◀ ▶ and tap 🎁 to use an item.\nHit the yellow arrows to boost!",
+        : "3 laps! Your kart drives itself forward: steer with ◀ ▶ and tap 🎁 to use an item.\nHold both arrows to brake. Hit the yellow pads to boost!",
       options: [
+        { label: "Time trial", sub: "Solo · set a course record", color: "#176877", value: { humans: 1, karts: 1, level: 0 } },
         { label: "🌱 1 Player", sub: "vs 3 computers · Easy", color: "#16a34a", value: { humans: 1, karts: 4, level: 0 } },
         { label: "🔥 1 Player", sub: "vs 3 computers · Fast", color: "#dc2626", value: { humans: 1, karts: 4, level: 2 } },
         { label: "👫 2 Players", sub: "split screen + 2 computers", color: "#0369a1", value: { humans: 2, karts: 4, level: 0 } },
@@ -453,7 +477,7 @@ export function start(onExit: () => void): () => void {
     });
     def = await showPicker<TrackDef>(root, {
       title: "Pick a track",
-      options: TRACKS.map((t, i) => ({ label: ["🌳", "🌵", "❄️"][i] + " " + t.name, color: ["#16a34a", "#ea580c", "#0284c7"][i], value: t })),
+      options: TRACKS.map((t, i) => ({ label: ["🌳", "🌵", "❄️", "🌃"][i] + " " + t.name, color: ["#16a34a", "#ea580c", "#0284c7", "#714b91"][i], value: t })),
     });
     gameAudio.unlock();
     gameAudio.startMusic();
@@ -465,7 +489,7 @@ export function start(onExit: () => void): () => void {
     const m = KEYMAPS[p];
     const pad = pads[p];
     const steer = (keys.down(m.right) || pad?.right.held() ? 1 : 0) - (keys.down(m.left) || pad?.left.held() ? 1 : 0);
-    const gas = keys.down(m.down) ? -1 : 1;
+    const gas = keys.down(m.down) || (pad?.left.held() && pad.right.held()) ? -1 : 1;
     const useItem = keys.pressed(m.act) || (pad?.item.pressed() ?? false);
     return { steer, gas, useItem };
   };
@@ -546,9 +570,9 @@ export function start(onExit: () => void): () => void {
     const order = placings(race);
     huds.forEach((h, p) => {
       const k = race.karts[p];
-      h.pos.innerHTML = `${ordinal(order.indexOf(p))}`;
+      h.pos.textContent = mode.karts === 1 ? `${(k.finished ?? race.time).toFixed(1)}s` : ordinal(order.indexOf(p));
       h.lap.innerHTML = k.finished !== null ? "🏁 Finished!" : `Lap ${Math.max(1, Math.min(LAPS, k.lap))}/${LAPS}`;
-      h.item.innerHTML = k.item === "rocket" ? "🚀 Rocket" : k.item === "banana" ? "🍌 Banana" : "🎁 —";
+      if (mode.karts !== 1) h.item.innerHTML = k.item === "rocket" ? "🚀 Rocket" : k.item === "banana" ? "🍌 Banana" : "🎁 —";
     });
     drawMini();
 

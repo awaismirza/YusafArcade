@@ -1,4 +1,5 @@
 import Phaser from "phaser";
+import { ECHO_ROUNDS, echoMission } from "../games/puzzles/echo";
 import { setGradientBackground } from "../ui/background";
 import { addChip, Chip } from "../ui/chips";
 import { PALETTES } from "../ui/palettes";
@@ -6,7 +7,7 @@ import { RoundTile } from "../ui/roundTile";
 import { GAME_WIDTH } from "../config";
 import { gameAudio } from "../audio/sfx";
 import { setTouchChrome } from "../input/touchChrome";
-import { addMenuButton, FONT, getBest, pollEndTaps, resetTaps, saveBest, showGameOver, showLevelPicker } from "../ui/arcadeKit";
+import { addMenuButton, FONT, getBest, pollEndTaps, resetTaps, saveBest, showGameOver, showModePicker } from "../ui/arcadeKit";
 
 const PADS = [
   { base: 0xb91c1c, lit: 0xfca5a5 },
@@ -19,6 +20,10 @@ type State = "idle" | "show" | "input";
 
 export class SimonScene extends Phaser.Scene {
   private seq: number[] = [];
+  private expected: number[] = [];
+  private mission = false;
+  private round = 0;
+  private rule!: Phaser.GameObjects.Text;
   private idx = 0;
   private state: State = "idle";
   private lives = 3;
@@ -37,6 +42,9 @@ export class SimonScene extends Phaser.Scene {
 
   init(): void {
     this.seq = [];
+    this.expected = [];
+    this.round = 0;
+    this.mission = false;
     this.idx = 0;
     this.state = "idle";
     this.dead = false;
@@ -52,7 +60,7 @@ export class SimonScene extends Phaser.Scene {
 
     this.scoreText = addChip(this, GAME_WIDTH / 2, 34, { width: 180 });
     this.scoreText.setText("Round 0");
-    this.add.text(GAME_WIDTH - 100, 74, `🏆 Best ${getBest("simon")}`, { fontFamily: FONT, fontSize: "16px", color: "#fde68a" }).setOrigin(0.5);
+    const best = this.add.text(GAME_WIDTH - 100, 74, `🏆 Best ${getBest("simon")}`, { fontFamily: FONT, fontSize: "16px", color: "#fde68a" }).setOrigin(0.5);
     this.livesText = addChip(this, GAME_WIDTH - 100, 34, { width: 140 });
     this.status = this.add.text(GAME_WIDTH / 2, 90, "", { fontFamily: FONT, fontSize: "28px", color: "#fde047", fontStyle: "700" }).setOrigin(0.5);
 
@@ -61,6 +69,7 @@ export class SimonScene extends Phaser.Scene {
       const y = 215 + Math.floor(i / 2) * 150;
       const pad = new RoundTile(this, x, y, 230, 136, p.base, { radius: 26 }).setInteractive({ useHandCursor: true });
       pad.on("pointerdown", () => this.press(i));
+      this.add.text(x, y, ["1   ●", "2   ▲", "3   ◆", "4   ★"][i], { fontFamily: FONT, fontSize: "40px", fontStyle: "800", color: "#ffffff" }).setOrigin(0.5);
       this.pads.push(pad);
     });
 
@@ -68,9 +77,19 @@ export class SimonScene extends Phaser.Scene {
       if (!this.dead) this.scene.start("Menu");
     });
 
-    showLevelPicker(this, "Memory Lights 💡", "Watch the lights, then repeat the pattern!\nEach round adds one more light.", (tier) => {
-      this.lives = tier === 0 ? 3 : 2;
-      this.speed = tier === 0 ? 650 : 400;
+    this.rule = this.add.text(GAME_WIDTH / 2, 475, "", {fontFamily: FONT, fontSize: "24px", color: "#e0e7ff", fontStyle: "700"}).setOrigin(0.5);
+    this.input.keyboard?.on("keydown", (event: KeyboardEvent) => {
+      if (!event.repeat && /^[1-4]$/.test(event.key)) this.press(Number(event.key) - 1);
+    });
+    showModePicker(this, "Memory Lights 💡", "Grow a classic light chain, or decode 12 signals in Signal School.", [
+      {label: "Easy", sub: "Classic chain", color: 0x15803d, mode: "easy"},
+      {label: "Challenge", sub: "Fast chain", color: 0x7c3aed, mode: "hard"},
+      {label: "Signal School", sub: "12 missions", color: 0x0369a1, mode: "school"},
+    ], (mode) => {
+      this.mission = mode === "school";
+      this.lives = mode === "hard" ? 2 : 3;
+      this.speed = mode === "hard" ? 400 : 650;
+      best.setText(`🏆 Best ${getBest(this.mission ? "simon-school" : "simon")}`);
       gameAudio.unlock();
       this.syncHud();
       this.time.delayedCall(500, () => this.newRound());
@@ -78,7 +97,7 @@ export class SimonScene extends Phaser.Scene {
   }
 
   private syncHud(): void {
-    this.scoreText.setText(`Round ${this.seq.length}`);
+    this.scoreText.setText(this.mission ? `Signal ${this.round}/12` : `Round ${this.round}`);
     this.livesText.setText("❤️".repeat(Math.max(0, this.lives)));
   }
 
@@ -89,7 +108,18 @@ export class SimonScene extends Phaser.Scene {
   }
 
   private newRound(): void {
-    this.seq.push(Phaser.Math.Between(0, 3));
+    this.round++;
+    if (this.mission) {
+      const length = 2 + (this.round - 1) % 4;
+      this.seq = Array.from({ length }, () => Phaser.Math.Between(0, 3));
+      const task = echoMission(this.round, this.seq);
+      this.expected = task.answer;
+      this.rule.setText(`${task.name} · ${task.rule}`);
+    } else {
+      this.seq.push(Phaser.Math.Between(0, 3));
+      this.expected = this.seq;
+      this.rule.setText("Repeat the chain · Tap the pads or use keys 1–4");
+    }
     this.syncHud();
     this.showSequence();
   }
@@ -111,13 +141,13 @@ export class SimonScene extends Phaser.Scene {
     if (this.state !== "input" || this.dead) return;
     gameAudio.unlock();
     this.flash(i, 180);
-    if (i === this.seq[this.idx]) {
+    if (i === this.expected[this.idx]) {
       this.idx += 1;
       if (this.idx === this.seq.length) {
         this.state = "idle";
         this.status.setText("Great! ⭐");
         gameAudio.coin();
-        this.time.delayedCall(900, () => this.newRound());
+        this.time.delayedCall(900, () => this.mission && this.round === ECHO_ROUNDS ? this.finish(true) : this.newRound());
       }
       return;
     }
@@ -133,15 +163,17 @@ export class SimonScene extends Phaser.Scene {
     }
   }
 
-  private finish(): void {
+  private finish(completed = false): void {
     this.dead = true;
-    const score = Math.max(0, this.seq.length - 1);
-    const record = saveBest("simon", score);
+    const score = Math.max(0, this.round - (completed ? 0 : 1));
+    const bestKey = this.mission ? "simon-school" : "simon";
+    const record = saveBest(bestKey, score);
+    const result = this.mission ? `${score} of 12 signals decoded` : `You remembered ${score} light${score === 1 ? "" : "s"}`;
     this.lockUntil = this.time.now + 500;
     this.hideMenu();
     showGameOver(
       this,
-      `You remembered ${score} light${score === 1 ? "" : "s"}\n🏆 Best ${getBest("simon")}${record ? " — New record!" : ""}`,
+      `${result}\n🏆 Best ${getBest(bestKey)}${record ? " — New record!" : ""}`,
       () => this.scene.restart(),
       () => this.scene.start("Menu"),
       "Great memory!"

@@ -1,3 +1,4 @@
+import { markCrystalCrates } from "../src/arena/bombs/rules";
 /** Bomb Blast rules. Run with: npm test */
 import assert from "node:assert/strict";
 import { mulberry32 } from "../src/arena/kit/math";
@@ -121,6 +122,17 @@ check("computer players finish rounds (someone wins or all crates go) in a 4-bot
     if (alive(g).length <= 1 || crates < 10) finished++;
   }
   assert.ok(finished >= 24, `only ${finished}/30 bot matches made progress`);
+});
+
+check("daily mine has five distinct marked crates and a clear entrance", () => {
+  for (const seed of [0, 1, 20785, 23652]) {
+    const mine = createGame(1, seed);
+    if (!seed) mine.cells.fill(0);
+    const cells = markCrystalCrates(mine);
+    assert.equal(new Set(cells).size, 5);
+    assert.ok(cells.every(cell => mine.cells[cell] === CRATE));
+    assert.ok(!cells.includes(0));
+  }
 });
 
 console.log(`${passed} bomb blast checks passed.`);

@@ -2,6 +2,8 @@ import * as THREE from "three";
 import { gameAudio } from "../../audio/sfx";
 import { addJoystick, addPadButton, Joystick, Keys, PadButton } from "../kit/controls";
 import { angleDiff, mulberry32 } from "../kit/math";
+import { getBest, saveBest } from "../../ui/arcadeKit";
+import { courseRecord } from "../kit/record";
 import { startShell } from "../kit/shell";
 import { addLights, Confetti, disposeScene, gradientTexture } from "../kit/three";
 import { addExitButton, el, hud, showPicker, toast } from "../kit/ui";
@@ -47,7 +49,7 @@ export function start(onExit: () => void): () => void {
   const camera = new THREE.PerspectiveCamera(32, 1, 0.1, 200);
   const sun = addLights(scene, { shadowSize: 13, hemiSky: 0xfff4e0, hemiGround: 0x5b4632, sun: 0xfff1dc });
   sun.position.set(-6, 18, 9);
-  sun.shadow.mapSize.set(2048, 2048);
+  sun.shadow.mapSize.set(shell.desktop ? 2048 : 1024, shell.desktop ? 2048 : 1024);
 
   let mode: Mode = { kind: "campaign", humans: 1 };
   let world: World = createWorld(parseMap(MISSIONS[0].map), { humans: 1, versus: false, colors: COLORS });
@@ -55,6 +57,10 @@ export function start(onExit: () => void): () => void {
   let mems: AiMem[] = [];
   let phase: "menu" | "intro" | "play" | "ending" | "card" = "menu";
   let mission = 0;
+  let clearTime = 0;
+  let cleanRun = true;
+  const medalKey = (i: number): string => `tank-medal-${mode.humans}-${i}`;
+  const goldTime = (i: number): number => 30 + 8 * parseMap(MISSIONS[i].map).enemies.length;
   let lives = LIVES;
   let round = 0;
   const points = [0, 0, 0, 0];
@@ -286,10 +292,11 @@ export function start(onExit: () => void): () => void {
   };
 
   const loadMission = async (i: number): Promise<void> => {
+    if (i !== mission) cleanRun = true;
     mission = i;
     setWorld(createWorld(parseMap(MISSIONS[i].map), { humans: mode.humans, versus: false, colors: COLORS, seed: i + 1 }));
     phase = "intro";
-    await card(`<h2>Mission ${i + 1}: ${MISSIONS[i].name}</h2><p>Destroy every enemy tank!</p>${enemyList()}<p style="margin-top:10px">❤️ Lives left: ${lives}</p>`, [{ label: "Start ▶", color: "#16a34a" }], 4500);
+    await card(`<h2>Mission ${i + 1}: ${MISSIONS[i].name}</h2><p>Clear the arena. Gold for a first-try clear in ${goldTime(i)}s or less.</p>${enemyList()}<p style="margin-top:10px">❤️ Lives left: ${lives}</p>`, [{ label: "Start ▶", color: "#16a34a" }], 4500);
     toast(root, "GO!", 600, "#facc15");
     phase = "play";
   };
@@ -311,11 +318,16 @@ export function start(onExit: () => void): () => void {
   const finishMission = async (won: boolean): Promise<void> => {
     phase = "card";
     if (won) {
+      const stars = cleanRun && clearTime <= goldTime(mission) ? 3 : cleanRun ? 2 : 1;
+      const medal = ["", "Bronze", "Silver", "Gold"][stars];
+      saveBest(medalKey(mission), stars);
+      const best = courseRecord(medalKey(mission), clearTime);
+      const summary = `${medal} medal · ${clearTime.toFixed(1)}s${best ? ` · Best ${best.toFixed(1)}s` : ""}`;
       gameAudio.coin();
       saveProgress(Math.min(MISSIONS.length - 1, mission + 1));
       if (mission === MISSIONS.length - 1) {
         confetti = new Confetti(scene, new THREE.Vector3(0, 0, 0), 12, 140);
-        const c = await card(`<h2>You beat all ${MISSIONS.length} missions! 🏆</h2><p>Tank Commander, you are a hero!</p>`, [
+        const c = await card(`<h2>You beat all ${MISSIONS.length} missions! 🏆</h2><p>${summary}</p>`, [
           { label: "↻ Play again", color: "#16a34a" },
           { label: "Menu", color: "#6d5dfc" },
         ]);
@@ -324,10 +336,11 @@ export function start(onExit: () => void): () => void {
         return;
       }
       confetti = new Confetti(scene, new THREE.Vector3(0, 0, 0), 8, 60);
-      await card(`<h2>Mission ${mission + 1} clear! ⭐</h2><p>Next: ${MISSIONS[mission + 1].name}</p>`, [{ label: "Next mission ▶", color: "#16a34a" }]);
+      await card(`<h2>Mission ${mission + 1} clear!</h2><p>${summary}</p><p>Next up · ${MISSIONS[mission + 1].name}</p>`, [{ label: "Next mission ▶", color: "#16a34a" }]);
       await loadMission(mission + 1);
       return;
     }
+    cleanRun = false;
     lives -= 1;
     if (lives > 0) {
       const c = await card(`<h2>Tank destroyed!</h2><p>❤️ Lives left: ${lives}</p>`, [
@@ -397,6 +410,7 @@ export function start(onExit: () => void): () => void {
     buildPads();
     if (mode.kind === "campaign") {
       lives = LIVES;
+      cleanRun = true;
       const saved = loadProgress();
       let from = 0;
       if (saved > 0) {
@@ -404,8 +418,19 @@ export function start(onExit: () => void): () => void {
           title: "Campaign",
           options: [
             { label: `▶ Continue`, sub: `Mission ${saved + 1}: ${MISSIONS[saved].name}`, color: "#16a34a", value: saved },
-            { label: "↺ From the start", sub: "Mission 1", color: "#6d5dfc", value: 0 },
+            { label: "Mission select", sub: "Replay for medals", color: "#6d5dfc", value: -1 },
+            { label: "↺ From the start", sub: "Mission 1", color: "#475569", value: 0 },
           ],
+        });
+      }
+      if (from === -1) {
+        from = await showPicker<number>(root, {
+          title: "Mission select",
+          options: MISSIONS.slice(0, saved + 1).map((m, i) => ({
+            label: `${i + 1} · ${m.name}`,
+            sub: ["Unranked", "Bronze", "Silver", "Gold"][getBest(medalKey(i))] ?? "Unranked",
+            color: "#37636e", value: i,
+          })),
         });
       }
       await loadMission(from);
@@ -451,6 +476,7 @@ export function start(onExit: () => void): () => void {
             ? !world.tanks.some((t) => t.alive && t.team === 1) || !world.tanks.some((t) => t.alive && t.human >= 0)
             : aliveTeams(world).size <= 1;
         if (over) {
+          clearTime = world.time;
           phase = "ending";
           endTimer = 1.4;
         }

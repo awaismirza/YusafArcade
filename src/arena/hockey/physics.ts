@@ -13,7 +13,7 @@ const RESTITUTION = 0.92;
 const WALL_BOUNCE = 0.9;
 const FRICTION = 0.12;
 
-export type Puck = { x: number; y: number; vx: number; vy: number };
+export type Puck = { x: number; y: number; vx: number; vy: number; striker?: number; banked?: boolean };
 /** A paddle's position now (x, y) and at the previous step (px, py). */
 export type Paddle = { x: number; y: number; px: number; py: number };
 
@@ -42,7 +42,7 @@ export function stepPuck(p: Puck, paddles: Paddle[], dt: number): { goal: 0 | 1 
     p.x += p.vx * h;
     p.y += p.vy * h;
     const f = (i + 1) / n;
-    for (const k of paddles) {
+    for (const [id, k] of paddles.entries()) {
       const kx = k.px + (k.x - k.px) * f;
       const ky = k.py + (k.y - k.py) * f;
       const kvx = (k.x - k.px) / dt;
@@ -61,6 +61,8 @@ export function stepPuck(p: Puck, paddles: Paddle[], dt: number): { goal: 0 | 1 
           p.vx -= (1 + RESTITUTION) * rel * nx;
           p.vy -= (1 + RESTITUTION) * rel * ny;
           hit = true;
+          p.striker = id;
+          p.banked = false;
         }
       }
     }
@@ -70,10 +72,12 @@ export function stepPuck(p: Puck, paddles: Paddle[], dt: number): { goal: 0 | 1 
       p.x = xr;
       p.vx = -Math.abs(p.vx) * WALL_BOUNCE;
       wall = true;
+      p.banked = true;
     } else if (p.x < -xr) {
       p.x = -xr;
       p.vx = Math.abs(p.vx) * WALL_BOUNCE;
       wall = true;
+      p.banked = true;
     }
     // ends: goal inside the mouth, wall elsewhere
     const yr = TABLE.h / 2 - PUCK_R;
@@ -122,4 +126,9 @@ export function aiMove(p: Puck, k: Paddle, level: number, dt: number): { x: numb
   const nx = d > 1e-6 ? k.x + (dx / d) * step : k.x;
   const ny = d > 1e-6 ? k.y + (dy / d) * step : k.y;
   return clampPaddle(1, nx, ny);
+}
+
+/** An own goal always counts once, even after a rebound. */
+export function goalPoints(p: Puck, scorer: number, bankMode: boolean): number {
+  return bankMode && p.banked && p.striker === scorer ? 2 : 1;
 }

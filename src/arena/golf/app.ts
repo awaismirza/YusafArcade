@@ -2,10 +2,11 @@ import * as THREE from "three";
 import { gameAudio } from "../../audio/sfx";
 import { Keys } from "../kit/controls";
 import { mulberry32 } from "../kit/math";
+import { courseRecord } from "../kit/record";
 import { startShell } from "../kit/shell";
 import { addLights, Confetti, disposeScene, gradientTexture, mat, shadowed } from "../kit/three";
 import { addExitButton, el, hud, PLAYER_COLORS, PLAYER_HEX, PLAYER_NAMES, showGameOver, showPicker, toast } from "../kit/ui";
-import { Hole, HOLES, holeSize, holeWalls } from "./course";
+import { COASTAL, Hole, HOLES, holeSize, holeWalls } from "./course";
 import { Ball, BALL_R, CUP_R, moverPose, planShot, shotVelocity, stepBall } from "./physics";
 
 const MAX_STROKES = 8;
@@ -31,7 +32,8 @@ export function start(onExit: () => void): () => void {
   scene.add(lawn);
 
   // ---------------------------------------------------------------- hole <-> world mapping
-  let hole: Hole = HOLES[0];
+  let course = HOLES;
+  let hole: Hole = course[0];
   let tall = true;
   let size = holeSize(hole);
   /** World position of a hole point. Tall holes are turned on their side so they fill a landscape screen. */
@@ -60,7 +62,22 @@ export function start(onExit: () => void): () => void {
     moverMeshes.length = 0;
     size = holeSize(hole);
     tall = size.h > size.w;
-    const fairM = mat(0x22c55e, { roughness: 0.85 });
+    const coast = course === COASTAL;
+    lawn.material.color.setHex(coast ? 0x167c91 : 0x65a30d);
+    if (coast) {
+      const beacon = new THREE.Group();
+      for (let i = 0; i < 4; i++) {
+        const band = new THREE.Mesh(new THREE.CylinderGeometry(0.36 - i * 0.04, 0.40 - i * 0.04, 0.5, 12), mat(i % 2 ? 0xcd5145 : 0xffedc7));
+        band.position.y = i * 0.5;
+        beacon.add(band);
+      }
+      const lantern = new THREE.Mesh(new THREE.CylinderGeometry(0.23, 0.24, 0.38, 10), mat(0xffdd86, { emissive: 0xffad33 }));
+      lantern.position.y = 1.96;
+      beacon.add(lantern);
+      beacon.position.copy(toWorld(-1.4, 2));
+      holeGroup.add(beacon);
+    }
+    const fairM = mat(coast ? 0x44aa87 : 0x22c55e, { roughness: 0.85 });
     for (const r of hole.fairway) holeGroup.add(shadowed(box(r.x, r.y, r.w, r.h, 0.12, fairM, -0.12), false, true));
     const slopeM = mat(0x16a34a, { roughness: 0.85 });
     for (const s of hole.slopes) {
@@ -215,7 +232,7 @@ export function start(onExit: () => void): () => void {
   const golfer = (): Golfer => golfers[turn];
   const total = (g: Golfer): number => g.strokes.reduce((a, b) => a + b, 0);
   const renderInfo = (): void => {
-    info.set("hole", `⛳ Hole ${holeIndex + 1}/9 · ${hole.name} · Par ${hole.par}`);
+    info.set("hole", `⛳ Hole ${holeIndex + 1}/${course.length} · ${hole.name} · Par ${hole.par}`);
     const g = golfer();
     if (g) info.set("who", `<span style="color:${g.color}">●</span> ${g.name}'s turn · Stroke ${stroke + 1}`, g.color);
     tip.innerHTML = g?.cpu
@@ -245,7 +262,7 @@ export function start(onExit: () => void): () => void {
 
   const startHole = (i: number): void => {
     holeIndex = i;
-    hole = HOLES[i];
+    hole = course[i];
     holeTime = 0;
     buildHole();
     turn = 0;
@@ -267,15 +284,15 @@ export function start(onExit: () => void): () => void {
   const scorecard = (onNext: () => void, last: boolean): void => {
     const scrim = el("div", "ar-scrim", "", root);
     const rows = golfers
-      .map((g) => `<tr><td style="color:${g.color};text-align:left;padding-right:10px">● ${g.name}</td>${HOLES.map((_, i) => `<td>${g.strokes[i] ?? ""}</td>`).join("")}<td><b>${total(g)}</b></td></tr>`)
+      .map((g) => `<tr><td style="color:${g.color};text-align:left;padding-right:10px">● ${g.name}</td>${course.map((_, i) => `<td>${g.strokes[i] ?? ""}</td>`).join("")}<td><b>${total(g)}</b></td></tr>`)
       .join("");
-    const par = `<tr style="opacity:.7"><td style="text-align:left">Par</td>${HOLES.map((h) => `<td>${h.par}</td>`).join("")}<td>${HOLES.reduce((a, h) => a + h.par, 0)}</td></tr>`;
+    const par = `<tr style="opacity:.7"><td style="text-align:left">Par</td>${course.map((h) => `<td>${h.par}</td>`).join("")}<td>${course.reduce((a, h) => a + h.par, 0)}</td></tr>`;
     const card = el(
       "div",
       "ar-card",
       `<h2>${last ? "Final scores" : `After hole ${holeIndex + 1}`}</h2>
        <div style="overflow-x:auto"><table style="border-collapse:collapse;margin:0 auto 12px;font-weight:800;font-size:clamp(13px,2.6vmin,18px)">
-       <tr style="opacity:.7"><td></td>${HOLES.map((_, i) => `<td style="padding:2px 6px">${i + 1}</td>`).join("")}<td>Total</td></tr>${par}${rows}</table></div>`,
+       <tr style="opacity:.7"><td></td>${course.map((_, i) => `<td style="padding:2px 6px">${i + 1}</td>`).join("")}<td>Total</td></tr>${par}${rows}</table></div>`,
       scrim
     );
     const b = el("button", "ar-btn", last ? "See the winner ▶" : "Next hole ▶", card);
@@ -294,7 +311,7 @@ export function start(onExit: () => void): () => void {
       return;
     }
     phase = "between";
-    const last = holeIndex === HOLES.length - 1;
+    const last = holeIndex === course.length - 1;
     window.setTimeout(
       () =>
         scorecard(() => {
@@ -310,11 +327,12 @@ export function start(onExit: () => void): () => void {
     gameAudio.stopMusic();
     const ranked = [...golfers].sort((a, b) => total(a) - total(b));
     const best = ranked[0];
-    const parTotal = HOLES.reduce((a, h) => a + h.par, 0);
+    const parTotal = course.reduce((a, h) => a + h.par, 0);
     confetti = new Confetti(scene, new THREE.Vector3(0, 0, 0), 9);
+    const record = golfers.length === 1 ? courseRecord(course === COASTAL ? "coastal" : "classic-nine", total(best)) : null;
     showGameOver(root, {
       title: golfers.length === 1 ? `You finished in ${total(best)}! 🎉` : best.cpu ? "The computer wins this time" : `${best.name} wins! 🎉`,
-      detail: ranked.map((g, i) => `${i + 1}. ${g.name} ${total(g)}`).join("  ·  ") + `  (par ${parTotal})`,
+      detail: ranked.map((g, i) => `${i + 1}. ${g.name} ${total(g)}`).join("  ·  ") + `  (par ${parTotal})` + (record ? ` · Personal best ${record}` : ""),
       onAgain: () => {
         gameAudio.startMusic();
         beginMatch();
@@ -331,20 +349,27 @@ export function start(onExit: () => void): () => void {
     if (mode.computer) golfers.push({ name: "Computer", color: PLAYER_COLORS[1], hex: PLAYER_HEX[1], cpu: true, strokes: [] });
     // Testing aid: ?golfHole=4 starts on hole 4.
     const jump = Number(new URLSearchParams(window.location.search).get("golfHole"));
-    startHole(jump >= 1 && jump <= HOLES.length ? jump - 1 : 0);
+    startHole(jump >= 1 && jump <= course.length ? jump - 1 : 0);
   };
 
   const choose = async (): Promise<void> => {
     phase = "pick";
     mode = await showPicker<Mode>(root, {
       title: "Mini Golf World ⛳",
-      subtitle: "9 crazy holes: windmills, hills, bumpers and water!\nDrag back to aim, let go to putt. Fewest strokes wins.",
+      subtitle: "Choose a full nine or a three-hole coastal sprint.\nDrag back to aim, let go to putt. Fewest strokes wins.",
       options: [
         { label: "🏌️ Practice", sub: "1 player", color: "#16a34a", value: { players: 1, computer: false } },
         { label: "🤖 vs Computer", sub: "1 player", color: "#7c3aed", value: { players: 1, computer: true } },
         { label: "👫 2 Players", sub: "pass the device", color: "#0369a1", value: { players: 2, computer: false } },
         { label: "👨‍👩‍👦 3 Players", sub: "pass the device", color: "#ea580c", value: { players: 3, computer: false } },
         { label: "👨‍👩‍👧‍👦 4 Players", sub: "pass the device", color: "#db2777", value: { players: 4, computer: false } },
+      ],
+    });
+    course = await showPicker<Hole[]>(root, {
+      title: "Pick a course",
+      options: [
+        { label: "Classic Nine", sub: "9 holes · parkland", color: "#297347", value: HOLES },
+        { label: "Coastal Links", sub: "3 holes · tidal hazards", color: "#187688", value: COASTAL },
       ],
     });
     gameAudio.unlock();

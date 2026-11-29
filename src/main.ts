@@ -34,7 +34,7 @@ import { SlideScene } from "./scenes/SlideScene";
 import { SudokuScene } from "./scenes/SudokuScene";
 import { WorldScene } from "./scenes/WorldScene";
 import { SolarScene } from "./scenes/SolarScene";
-import { BombsScene, GolfScene, HockeyScene, KartsScene, TanksScene } from "./scenes/ArenaScenes";
+import { BombsScene, GolfScene, HockeyScene, KartsScene, TanksScene, RelayScene, TideScene, PrismScene, MoonScene } from "./scenes/ArenaScenes";
 import { CheckersScene } from "./scenes/CheckersScene";
 import { ChessScene } from "./scenes/ChessScene";
 import { LudoScene } from "./scenes/LudoScene";
@@ -60,7 +60,7 @@ const config: Phaser.Types.Core.GameConfig = {
       debug: false,
     },
   },
-  scene: [BootScene, MenuScene, GameScene, GameOverScene, FlappyScene, DodgerScene, BreakerScene, StackScene, SnakeScene, WhackScene, MemoryScene, CatchScene, MathScene, WordScene, PatternScene, QuizScene, ClockScene, ShapesScene, WorldScene, OddScene, FractionsScene, OperatorScene, SimonScene, SlideScene, SudokuScene, RobotScene, SolarScene, CheckersScene, ChessScene, LudoScene, SnakesScene, KartsScene, BombsScene, HockeyScene, TanksScene, GolfScene],
+  scene: [BootScene, MenuScene, GameScene, GameOverScene, FlappyScene, DodgerScene, BreakerScene, StackScene, SnakeScene, WhackScene, MemoryScene, CatchScene, MathScene, WordScene, PatternScene, QuizScene, ClockScene, ShapesScene, WorldScene, OddScene, FractionsScene, OperatorScene, SimonScene, SlideScene, SudokuScene, RobotScene, SolarScene, CheckersScene, ChessScene, LudoScene, SnakesScene, KartsScene, BombsScene, HockeyScene, TanksScene, GolfScene, RelayScene, TideScene, PrismScene, MoonScene],
 };
 
 // Load the bundled font before the first scene draws text. If it is slow or fails, start anyway with the fallback font.

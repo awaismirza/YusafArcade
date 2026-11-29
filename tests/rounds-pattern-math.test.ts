@@ -19,7 +19,15 @@ check("number patterns: six whole positive terms, and the new rules give the rig
       assert.equal(t.length, 6);
       for (const v of t) assert.ok(Number.isInteger(v) && v > 0, `tier ${tier} seed ${seed}: ${t}`);
       assert.ok(rule.trim().length > 0);
-      if (rule === "Two patterns take turns") {
+      if (rule.startsWith("Repeat each number twice")) {
+        seen.add("pairedSteps");
+        const step = Number(rule.match(/\d+$/)![0]);
+        for (let i = 1; i < t.length; i++) assert.equal(t[i] - t[i - 1], i % 2 ? 0 : step);
+      } else if (rule.startsWith("Double, then add")) {
+        seen.add("doublingOffset");
+        const step = Number(rule.match(/\d+$/)![0]);
+        for (let i = 1; i < t.length; i++) assert.equal(t[i], 2 * t[i - 1] + step);
+      } else if (rule === "Two patterns take turns") {
         seen.add("alternating");
         assert.equal(t[4] - t[2], t[2] - t[0], "first pattern steps evenly");
         assert.equal(t[5] - t[3], t[3] - t[1], "second pattern steps evenly");
@@ -36,7 +44,7 @@ check("number patterns: six whole positive terms, and the new rules give the rig
         for (let i = 1; i < 6; i++) assert.equal(t[i - 1] - t[i], k);
       }
     }
-    const want = tier === 0 ? ["alternating", "countDownBy"] : ["alternating", "halving", "addThenSubtract"];
+    const want = tier === 0 ? ["alternating", "countDownBy", "pairedSteps"] : ["alternating", "halving", "addThenSubtract", "doublingOffset"];
     for (const k of want) assert.ok(seen.has(k), `tier ${tier} never made ${k}`);
   }
 });

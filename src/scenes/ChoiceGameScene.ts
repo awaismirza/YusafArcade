@@ -32,6 +32,7 @@ export type GameCfg = {
   palette?: string;
   end: string;
   best: string;
+  rounds?: number;
 };
 
 export const ROUNDS = 10;
@@ -39,7 +40,7 @@ export const ROUNDS = 10;
 /** Shared shell for 10-round multiple-choice learning games (ages 7 and 10). */
 export abstract class ChoiceGameScene extends Phaser.Scene {
   protected abstract readonly cfg: GameCfg;
-  protected abstract makeRound(tier: 0 | 1): Round;
+  protected abstract makeRound(tier: 0 | 1, round: number): Round;
 
   private tier: 0 | 1 = 0;
   private round = 0;
@@ -82,7 +83,10 @@ export abstract class ChoiceGameScene extends Phaser.Scene {
     const pal = PALETTES[this.cfg.palette ?? ""];
     if (pal) setGradientBackground(this, pal);
     else this.cameras.main.setBackgroundColor(this.cfg.bg);
-    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => setTouchChrome("hidden"));
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      gameAudio.stopMusic();
+      setTouchChrome("hidden");
+    });
 
     this.titleChip = addChip(this, GAME_WIDTH / 2, 34, { width: 210 });
     this.scoreChip = addChip(this, GAME_WIDTH - 92, 34, { icon: "⭐", width: 120 });
@@ -124,18 +128,20 @@ export abstract class ChoiceGameScene extends Phaser.Scene {
     if (text) drawGlass(this.msgCard, GAME_WIDTH / 2, 436, Math.min(880, this.msg.width + 48), this.msg.height + 18, { tint: 0x1b1640, alpha: 0.5, radius: 22 });
   }
 
+  private get totalRounds(): number { return this.cfg.rounds ?? ROUNDS; }
+
   private nextRound(): void {
     this.clearRound();
-    if (this.round >= ROUNDS) {
+    if (this.round >= this.totalRounds) {
       this.finish();
       return;
     }
     this.round += 1;
-    this.titleChip.setText(`Question ${this.round} of ${ROUNDS}`);
-    this.progress.set((this.round - 1) / ROUNDS);
+    this.titleChip.setText(`Question ${this.round} of ${this.totalRounds}`);
+    this.progress.set((this.round - 1) / this.totalRounds);
     this.scoreChip.setText(String(this.score));
 
-    const r = this.makeRound(this.tier);
+    const r = this.makeRound(this.tier, this.round);
     this.prompt.setText(r.prompt);
     if (r.visual) this.shown.push(...r.visual());
 
@@ -161,8 +167,8 @@ export abstract class ChoiceGameScene extends Phaser.Scene {
           this.setMessage(`Not quite. ${r.explain}`);
         }
         this.scoreChip.setText(String(this.score));
-        this.progress.set(this.round / ROUNDS);
-        this.nextBtn = makeButton(this, GAME_WIDTH / 2, 494, 240, 52, this.round >= ROUNDS ? "Finish ▶" : "Next ▶", 0x16a34a, () => this.nextRound(), 24);
+        this.progress.set(this.round / this.totalRounds);
+        this.nextBtn = makeButton(this, GAME_WIDTH / 2, 494, 240, 52, this.round >= this.totalRounds ? "Finish ▶" : "Next ▶", 0x16a34a, () => this.nextRound(), 24);
       },
       r.fontSize ?? 30
     );
@@ -176,7 +182,7 @@ export abstract class ChoiceGameScene extends Phaser.Scene {
     const record = saveBest(this.cfg.best, this.score);
     showGameOver(
       this,
-      `${this.correct}/${ROUNDS} correct · Score ${this.score}\n🏆 Best ${getBest(this.cfg.best)}${record ? " — New record!" : ""}`,
+      `${this.correct}/${this.totalRounds} correct · Score ${this.score}\n🏆 Best ${getBest(this.cfg.best)}${record ? " — New record!" : ""}`,
       () => this.scene.restart(),
       () => this.scene.start("Menu"),
       this.cfg.end

@@ -4,10 +4,10 @@ import { Keys, keyVec } from "../kit/controls";
 import { startShell } from "../kit/shell";
 import { addLights, Confetti, disposeScene, gradientTexture, mat, shadowed } from "../kit/three";
 import { addExitButton, el, hud, PLAYER_COLORS, PLAYER_HEX, PLAYER_NAMES, showGameOver, showPicker, toast } from "../kit/ui";
-import { aiMove, clampPaddle, newPuck, Paddle, PADDLE_R, PUCK_R, stepPuck, TABLE } from "./physics";
+import { aiMove, goalPoints, clampPaddle, newPuck, Paddle, PADDLE_R, PUCK_R, stepPuck, TABLE } from "./physics";
 
 const WIN = 7;
-type Mode = { ai: number | null }; // ai level 0..2, or null for 2 players
+type Mode = { ai: number | null; banks?: boolean }; // ai level 0..2, or null for 2 players
 
 /**
  * World layout: table y (its length) runs along world X so it fills a landscape screen, table x runs along world Z.
@@ -157,10 +157,12 @@ export function start(onExit: () => void): () => void {
     const name = (p: number): string => (p === 1 && mode.ai !== null ? "Computer" : PLAYER_NAMES[p]);
     boards[0].innerHTML = `${name(0)} ${score[0]}`;
     boards[1].innerHTML = `${name(1)} ${score[1]}`;
-    top.set("goal", `First to ${WIN} 🏒`);
+    top.set("goal", mode.banks ? `Bank Shot Cup · First to ${WIN}` : `First to ${WIN} 🏒`);
   };
 
   const resetPositions = (towards: 0 | 1 | null): void => {
+    puck.striker = undefined;
+    puck.banked = false;
     puck.x = 0;
     puck.y = towards === null ? 0 : towards === 0 ? 0.9 : -0.9;
     puck.vx = 0;
@@ -251,6 +253,8 @@ export function start(onExit: () => void): () => void {
         ? "Move the mouse (or arrow keys) for Red. 2 players: Blue uses W A S D.\nFirst to 7 goals wins!"
         : "Drag your paddle with one finger. Red plays on the right, Blue on the left.\nFirst to 7 goals wins!",
       options: [
+        { label: "Bank Shot Cup", sub: "Solo · bank a shot for 2 points", color: "#8e4c22", value: { ai: 1, banks: true } },
+        { label: "Bank Shot Duel", sub: "2 players · bank for 2 points", color: "#7a436d", value: { ai: null, banks: true } },
         { label: "🌱 vs Computer", sub: "Easy", color: "#16a34a", value: { ai: 0 } },
         { label: "🚀 vs Computer", sub: "Medium", color: "#7c3aed", value: { ai: 1 } },
         { label: "🔥 vs Computer", sub: "Hard", color: "#dc2626", value: { ai: 2 } },
@@ -262,11 +266,12 @@ export function start(onExit: () => void): () => void {
   };
 
   const goal = (scorer: 0 | 1): void => {
-    score[scorer] += 1;
+    const points = goalPoints(puck, scorer, !!mode.banks);
+    score[scorer] += points;
     renderScore();
     gameAudio.coin();
     const who = scorer === 1 && mode.ai !== null ? "Computer" : PLAYER_NAMES[scorer];
-    toast(root, `Goal! ${who}`, 700, PLAYER_COLORS[scorer]);
+    toast(root, points === 2 ? `Bank shot! ${who} +2` : `Goal! ${who}`, 700, PLAYER_COLORS[scorer]);
     if (score[scorer] >= WIN) {
       playing = false;
       confetti?.dispose();
@@ -332,6 +337,8 @@ export function start(onExit: () => void): () => void {
     }
 
     // draw
+    const charged = mode.banks && puck.banked && puck.striker !== undefined;
+    puckTop.material.emissive.setHex(charged ? 0x21ecff : 0xfacc15);
     puckMesh.position.copy(toWorld(puck.x, puck.y)).setY(0.06);
     puckMesh.rotation.y += Math.hypot(puck.vx, puck.vy) * dt * 0.8;
     trailPos.unshift(puckMesh.position.clone());
@@ -343,6 +350,7 @@ export function start(onExit: () => void): () => void {
         (t.material as THREE.MeshBasicMaterial).opacity = 0;
         return;
       }
+      (t.material as THREE.MeshBasicMaterial).color.setHex(charged ? 0x21ecff : 0xfacc15);
       t.position.set(p.x, 0.01, p.z);
       (t.material as THREE.MeshBasicMaterial).opacity = Math.min(0.5, speed / 25) * (1 - i / trail.length);
     });

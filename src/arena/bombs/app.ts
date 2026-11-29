@@ -2,14 +2,15 @@ import * as THREE from "three";
 import { gameAudio } from "../../audio/sfx";
 import { addJoystick, addPadButton, Joystick, Keys, KEYMAPS, keyVec, PadButton } from "../kit/controls";
 import { mulberry32 } from "../kit/math";
+import { courseRecord } from "../kit/record";
 import { startShell } from "../kit/shell";
 import { addLights, Confetti, disposeScene, gradientTexture, mat, shadowed } from "../kit/three";
 import { addExitButton, hud, PLAYER_COLORS, PLAYER_HEX, PLAYER_NAMES, showGameOver, showPicker, toast } from "../kit/ui";
-import { aiInput, alive, createGame, CRATE, cx, cy, Game, H, movePlayer, placeBomb, Power, tick, W } from "./rules";
+import { aiInput, alive, createGame, CRATE, CRYSTAL_COUNT, cx, cy, markCrystalCrates, playerCell, Game, H, movePlayer, placeBomb, Power, tick, W } from "./rules";
 
 const WINS_NEEDED = 3;
 const ROUND_LIMIT = 150;
-type Mode = { humans: number; total: number };
+type Mode = { humans: number; total: number; rush?: boolean };
 
 const wx = (x: number): number => x - (W - 1) / 2;
 const wz = (y: number): number => y - (H - 1) / 2;
@@ -172,6 +173,10 @@ export function start(onExit: () => void): () => void {
   // ---------------------------------------------------------------- state and controls
   let mode: Mode = { humans: 1, total: 4 };
   let game: Game = createGame(4, 1);
+  const crystals = new Map<number, THREE.Mesh>();
+  const crystalGeo = new THREE.OctahedronGeometry(0.35);
+  const crystalMat = mat(0x82faff, { metalness: 0.4, emissive: 0x15949f });
+  const dailySeed = Math.floor(Date.now() / 86400000);
   const wins = [0, 0, 0, 0];
   let phase: "pick" | "countdown" | "play" | "roundover" | "over" = "pick";
   let countdown = 0;
@@ -184,6 +189,10 @@ export function start(onExit: () => void): () => void {
 
   const name = (p: number): string => (p < mode.humans ? PLAYER_NAMES[p] : `${PLAYER_NAMES[p]} 🤖`);
   const renderBoard = (): void => {
+    if (mode.rush) {
+      board.set("crystals", `◆ ${CRYSTAL_COUNT - crystals.size}/${CRYSTAL_COUNT} · ${Math.floor(roundTime)}s`, "#78e6e3");
+      return;
+    }
     for (let p = 0; p < 4; p++) {
       if (p >= mode.total) {
         board.set(`p${p}`, "");
@@ -220,7 +229,16 @@ export function start(onExit: () => void): () => void {
 
   const newRound = (): void => {
     clearRound();
-    game = createGame(mode.total, Math.floor(rng() * 1e9));
+    game = createGame(mode.total, mode.rush ? dailySeed : Math.floor(rng() * 1e9));
+    crystals.clear();
+    if (mode.rush) {
+      for (const cell of markCrystalCrates(game)) {
+        const crystal = new THREE.Mesh(crystalGeo, crystalMat);
+        crystal.position.set(wx(cx(cell)), 1.1, wz(cy(cell)));
+        roundGroup.add(crystal);
+        crystals.set(cell, crystal);
+      }
+    }
     for (let i = 0; i < W * H; i++) {
       if (game.cells[i] === CRATE) {
         const m = new THREE.Mesh(crateGeo, crateMat);
@@ -260,6 +278,7 @@ export function start(onExit: () => void): () => void {
         ? "Drop bombs to break crates and catch the others in the blast!\nRed: W A S D + Space · Blue: arrows + Enter · Green: I J K L + O · Yellow: numpad 8 4 5 6 + 0"
         : "Drop bombs to break crates and catch the others in the blast!\nLast one standing wins the round. First to 3 rounds wins.",
       options: [
+        { label: "Crystal Rush", sub: "Solo daily maze · collect 5 crystals", color: "#167878", value: { humans: 1, total: 1, rush: true } },
         { label: "🤖 vs 1 Computer", sub: "1 player", color: "#16a34a", value: { humans: 1, total: 2 } },
         { label: "🤖 vs 3 Computers", sub: "1 player", color: "#7c3aed", value: { humans: 1, total: 4 } },
         { label: "👫 2 Players", sub: "same device", color: "#0369a1", value: { humans: 2, total: 2 } },
@@ -269,6 +288,11 @@ export function start(onExit: () => void): () => void {
     });
     gameAudio.unlock();
     gameAudio.startMusic();
+    if (mode.rush) {
+      await showPicker(root, { title: "Crystal Rush", subtitle: "Break the five marked crates, step clear of the flash, then walk over each crystal. The maze changes every day.", options: [
+        { label: "Enter the mine", sub: shell.desktop ? "WASD to move · Space to drop" : "Stick to move · tap the bomb", color: "#167878", value: true },
+      ] });
+    }
     startMatch();
   };
 
@@ -329,7 +353,28 @@ export function start(onExit: () => void): () => void {
         handle(movePlayer(game, p, a.dx, a.dy, dt));
       }
       handle(tick(game, dt));
-      if (phase === "play" && (alive(game).length <= 1 || roundTime > ROUND_LIMIT)) {
+      if (mode.rush && phase === "play") {
+        const player = game.players[0];
+        const cell = playerCell(player);
+        const gem = crystals.get(cell);
+        if (player.alive && gem && game.cells[cell] !== CRATE) {
+          roundGroup.remove(gem);
+          crystals.delete(cell);
+          gameAudio.coin();
+        }
+        renderBoard();
+        if (!player.alive || !crystals.size) {
+          phase = "over";
+          gameAudio.stopMusic();
+          const best = player.alive ? courseRecord(`crystal-rush-${dailySeed}`, roundTime) : null;
+          showGameOver(root, {
+            title: player.alive ? "Daily mine cleared!" : "Rescue crew called",
+            detail: `${CRYSTAL_COUNT - crystals.size} of 5 crystals · ${roundTime.toFixed(1)}s${best ? ` · Best ${best.toFixed(1)}s` : ""}`,
+            onAgain: () => { gameAudio.startMusic(); startMatch(); },
+            onMenu: onExit,
+          });
+        }
+      } else if (!mode.rush && phase === "play" && (alive(game).length <= 1 || roundTime > ROUND_LIMIT)) {
         if (roundTime > ROUND_LIMIT) game.players.forEach((p) => (p.alive = false));
         phase = "roundover";
         // Let the last blast finish before announcing the round.
@@ -374,6 +419,10 @@ export function start(onExit: () => void): () => void {
   }
 
   function syncMeshes(dt: number, t: number): void {
+    for (const [cell, gem] of crystals) {
+      gem.rotation.y = t * 2.4;
+      gem.position.y = (game.cells[cell] === CRATE ? 1.13 : 0.45) + Math.sin(t * 3 + cell) * 0.09;
+    }
     // bombs
     const live = new Set(game.bombs.map((b) => b.cell));
     for (const [cell, m] of bombMeshes) {
@@ -476,6 +525,8 @@ export function start(onExit: () => void): () => void {
     confetti?.dispose();
     disposeScene(scene);
     for (const t of Object.values(powerTex)) t.dispose();
+    crystalGeo.dispose();
+    crystalMat.dispose();
     crateTex.dispose();
     shell.dispose();
   };

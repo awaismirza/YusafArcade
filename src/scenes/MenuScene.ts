@@ -32,12 +32,12 @@ const LEARN: Entry[] = [
 ];
 
 const PUZZLES: Entry[] = [
-  ["Pattern Master 🔍", "Number & shape patterns", 0x7c3aed, "Pattern"],
-  ["Odd One Out 🧐", "Spot what doesn't belong", 0xbe185d, "Odd"],
-  ["Memory Lights 💡", "Watch & repeat the lights", 0x4338ca, "Simon"],
-  ["Slide Puzzle 🧩", "Put the tiles in order", 0xb45309, "Slide"],
-  ["Mini Sudoku 🔢", "4×4 and 6×6 number logic", 0x1e40af, "Sudoku"],
-  ["Code the Robot 🤖", "Program the robot's route", 0x0d9488, "Robot"],
+  ["Pattern Master 🔍", "Predict, fill gaps and repair patterns", 0x7c3aed, "Pattern"],
+  ["Odd One Out 🧐", "15 cases · find the hidden rule", 0xbe185d, "Odd"],
+  ["Memory Lights 💡", "Classic chains · 12 signal missions", 0x4338ca, "Simon"],
+  ["Slide Puzzle 🧩", "Six destination maps per size", 0xb45309, "Slide"],
+  ["Mini Sudoku 🔢", "4×4 and 6×6 campaigns · cell clues", 0x1e40af, "Sudoku"],
+  ["Code the Robot 🤖", "18 routes · collect beacons in order", 0x0d9488, "Robot"],
 ];
 
 const BOARD: Entry[] = [
@@ -48,11 +48,15 @@ const BOARD: Entry[] = [
 ];
 
 const ARENA: Entry[] = [
-  ["Turbo Karts 🏎️", "Race · split screen for 2", 0xdc2626, "Karts"],
-  ["Bomb Blast 💣", "Up to 4 players · last one wins", 0xea580c, "Bombs"],
-  ["Air Hockey 3D 🏒", "Face to face on one iPad", 0x0891b2, "Hockey"],
-  ["Tank Commander 🛡️", "20 missions · bouncing shells", 0x4d7c0f, "Tanks"],
-  ["Mini Golf World ⛳", "9 holes · up to 4 players", 0x16a34a, "Golf"],
+  ["Turbo Karts", "Grand prix · solo time trials", 0xdc2626, "Karts"],
+  ["Bomb Blast", "Battle arena · crystal rush", 0xea580c, "Bombs"],
+  ["Air Hockey 3D", "Classic matches · bank shots", 0x0891b2, "Hockey"],
+  ["Tank Commander", "Campaign · mission medals", 0x4d7c0f, "Tanks"],
+  ["Mini Golf World", "Classic nine · coastal links", 0x16a34a, "Golf"],
+  ["Sky Relay", "Fly the ridge · chain the gates", 0x147598, "Relay"],
+  ["Tidal Drift", "Pilot a rescue tug · brave the tide", 0x09675e, "Tide"],
+  ["Prism Foundry", "Turn mirrors · route the light", 0x7548ac, "Prism"],
+  ["Moonbound Express", "Deliver cargo · land on the Moon", 0x495c9c, "Moon"],
 ];
 
 const TABS: { name: string; note: string; games: Entry[] }[] = [
@@ -60,10 +64,15 @@ const TABS: { name: string; note: string; games: Entry[] }[] = [
   { name: "🧠 Learn", note: "Learning games for ages 7–10 · pick Easy or Challenge", games: LEARN },
   { name: "🧩 Puzzles", note: "Brain puzzles for ages 7–10 · pick Easy or Challenge", games: PUZZLES },
   { name: "🎲 Board Games", note: "Classic board games · vs the computer or 2 players on one iPad", games: BOARD },
-  { name: "🏆 3D Arena", note: "Big 3D games · vs the computer or friends on the same device", games: ARENA },
+  { name: "🏆 3D Arena", note: "Flight, racing, puzzles and local multiplayer", games: ARENA },
 ];
 
-let lastTab = 0;
+const launchParams = new URLSearchParams(window.location.search);
+const linkedGame = launchParams.get("play")?.toLowerCase();
+let initialGame = [...ARENA, ...PUZZLES].find(([, , , key]) => key.toLowerCase() === linkedGame)?.[3];
+const initialTab = initialGame ? TABS.findIndex(tab => tab.games.some(entry => entry[3] === initialGame))
+  : ["arcade", "learn", "puzzles", "board", "arena"].indexOf(launchParams.get("tab") ?? "");
+let lastTab = Math.max(0, initialTab);
 
 export class MenuScene extends Phaser.Scene {
   private content: Phaser.GameObjects.GameObject[] = [];
@@ -71,6 +80,12 @@ export class MenuScene extends Phaser.Scene {
 
   constructor() {
     super({ key: "Menu" });
+  }
+
+  preload(): void {
+    if (!this.textures.exists("arena-covers")) {
+      this.load.spritesheet("arena-covers", `${import.meta.env.BASE_URL}arena/covers.webp`, { frameWidth: 584, frameHeight: 196 });
+    }
   }
 
   create(): void {
@@ -101,6 +116,11 @@ export class MenuScene extends Phaser.Scene {
       .setOrigin(0.5);
 
     this.show(lastTab);
+    if (initialGame) {
+      const key = initialGame;
+      initialGame = undefined;
+      this.scene.start(key);
+    }
   }
 
   private show(tab: number): void {
@@ -123,8 +143,22 @@ export class MenuScene extends Phaser.Scene {
       const inRow = Math.min(3, games.length - rowStart);
       const x = GAME_WIDTH / 2 + ((i % 3) - (inRow - 1) / 2) * 310;
       const y = 214 + Math.floor(i / 3) * 112;
-      this.makePlayButton(x, y, title, sub, color, () => this.scene.start(key));
+      if (games === ARENA && this.textures.exists("arena-covers")) {
+        this.makeArenaCard(x, y, i, title, sub, key);
+      } else {
+        this.makePlayButton(x, y, title, sub, color, () => this.scene.start(key));
+      }
     });
+  }
+
+  private makeArenaCard(x: number, y: number, frame: number, title: string, subtitle: string, key: string): void {
+    const cover = this.add.image(0, 0, "arena-covers", frame).setDisplaySize(292, 98);
+    const name = this.add.text(-131, 0, title, { fontFamily: FONT, fontSize: "22px", fontStyle: "800", color: "#fff" });
+    const detail = this.add.text(-130, 27, subtitle, { fontFamily: FONT, fontSize: "14px", fontStyle: "600", color: "#e8f0f8" });
+    const hit = this.add.rectangle(0, 0, 292, 98, 0, 0.001).setInteractive({ useHandCursor: true });
+    const card = this.add.container(x, y, [cover, name, detail, hit]);
+    hit.on("pointerdown", () => this.scene.start(key));
+    this.content.push(card);
   }
 
   private makePlayButton(x: number, y: number, title: string, subtitle: string, color: number, onPick: () => void, w = 292, h = 98): void {

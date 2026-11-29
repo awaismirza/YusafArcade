@@ -2,12 +2,12 @@
 //
 // usage: node scripts/arena-shot.cjs <out.png> [--ipad | --phone] <Game> "<mode button text>" [waitMs] [keys]
 //   mode: one button text, or several separated by | (clicked in turn)
-//   Game: Karts | Bombs | Hockey | Tanks | Golf
+//   Game: Karts | Bombs | Hockey | Tanks | Golf | Relay | Tide | Prism | Moon
 //   keys: optional comma list of key codes held during the wait, e.g. "KeyW,Space"
 // Start the site first: npx vite preview --port 4173 --strictPort
 const { chromium, devices } = require("playwright");
 
-const TILES = { Karts: [170, 214], Bombs: [480, 214], Hockey: [790, 214], Tanks: [325, 326], Golf: [635, 326] };
+const TILES = { Karts: [170, 214], Bombs: [480, 214], Hockey: [790, 214], Tanks: [170, 326], Golf: [480, 326], Relay: [790, 326], Tide: [170, 438], Prism: [480, 438], Moon: [790, 438] };
 
 (async () => {
   const args = process.argv.slice(2);

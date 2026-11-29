@@ -2,18 +2,23 @@ export type Pool = { name: string; items: string[] };
 
 export const ODD_EMOJI_POOLS: Pool[] = [
   { name: "fruits", items: ["🍎", "🍌", "🍇", "🍓", "🍊", "🍉", "🍒"] },
-  { name: "animals", items: ["🐶", "🐱", "🐭", "🐰", "🦊", "🐻", "🐼"] },
+  { name: "land mammals", items: ["🐶", "🐱", "🐭", "🐰", "🦊", "🐻", "🐼"] },
   { name: "vehicles", items: ["🚗", "🚌", "🚲", "✈️", "🚂", "🚢", "🚁"] },
   { name: "sea animals", items: ["🐟", "🐙", "🐬", "🦀", "🐳", "🦈"] },
   { name: "weather", items: ["☀️", "🌧️", "❄️", "🌈", "⛈️", "💨"] },
   { name: "balls", items: ["⚽", "🏀", "🏈", "🎾", "🏐"] },
-  { name: "food", items: ["🍕", "🍔", "🍟", "🌭", "🍩", "🍪"] },
+  { name: "prepared foods", items: ["🍕", "🍔", "🍟", "🌭", "🍩", "🍪"] },
   { name: "clothes", items: ["👕", "👖", "👗", "🧦", "🧢", "🧥"] },
-  { name: "musical things", items: ["🎸", "🥁", "🎹", "🎺", "🎻"] },
+  { name: "musical instruments", items: ["🎸", "🥁", "🎹", "🎺", "🎻"] },
   { name: "flowers and plants", items: ["🌸", "🌹", "🌻", "🌷", "🌵", "🌴"] },
   { name: "buildings", items: ["🏠", "🏫", "🏥", "🏰", "🏭", "⛪"] },
-  { name: "tools", items: ["🔨", "🔧", "🪛", "🪚", "🧰"] },
-  { name: "school things", items: ["✏️", "📏", "📚", "🖍️", "🎒", "📓"] },
+  { name: "workshop tools", items: ["🔨", "🔧", "🪛", "🪚", "🧰"] },
+  { name: "timekeepers", items: ["⌚", "⏰", "⏱️", "⏲️", "🕰️"] },
+  { name: "insects", items: ["🐝", "🐞", "🐜", "🦋", "🦗"] },
+  { name: "chess pieces", items: ["♟", "♜", "♝", "♞", "♛"] },
+  { name: "hand gestures", items: ["👍", "👋", "👌", "🤞", "✌️"] },
+  { name: "keys and locks", items: ["🔑", "🗝️", "🔒", "🔓", "🔐"] },
+  { name: "school supplies", items: ["✏️", "📏", "📚", "🖍️", "🎒", "📓"] },
 ];
 
 export const ODD_WORD_POOLS: Pool[] = [
@@ -32,6 +37,12 @@ export const ODD_WORD_POOLS: Pool[] = [
   { name: "oceans", items: ["Pacific", "Atlantic", "Indian", "Arctic", "Southern"] },
   { name: "fruits", items: ["Mango", "Apple", "Banana", "Guava", "Papaya", "Grapes"] },
   { name: "vegetables", items: ["Carrot", "Potato", "Spinach", "Peas", "Onion", "Cabbage"] },
+  { name: "punctuation marks", items: ["Comma", "Colon", "Full stop", "Question mark", "Hyphen"] },
+  { name: "parts of a book", items: ["Spine", "Cover", "Index", "Chapter", "Glossary"] },
+  { name: "fabrics", items: ["Denim", "Silk", "Linen", "Velvet", "Satin"] },
+  { name: "rocks", items: ["Basalt", "Granite", "Slate", "Marble", "Pumice"] },
+  { name: "units of time", items: ["Second", "Minute", "Hour", "Week", "Year"] },
+  { name: "chess pieces", items: ["Pawn", "Knight", "Bishop", "Rook", "Queen", "King"] },
   { name: "gases", items: ["Oxygen", "Helium", "Nitrogen", "Hydrogen", "Argon"] },
 ];
 

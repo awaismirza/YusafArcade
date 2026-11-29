@@ -25,6 +25,11 @@ export function numberSequence(tier: 0 | 1, rng: Rng): Seq {
       const s = int(rng, 1, 3);
       return { terms: six((i) => s * 2 ** i), rule: "Double each time (× 2)" };
     },
+    () => {
+      const start = int(rng, 1, 8);
+      const step = int(rng, 1, 5);
+      return { terms: six(i => start + Math.floor(i / 2) * step), rule: `Repeat each number twice, then add ${step}` };
+    },
   ];
   const alternating = (): Seq => {
     const a = int(rng, 1, 5);
@@ -39,6 +44,12 @@ export function numberSequence(tier: 0 | 1, rng: Rng): Seq {
     return { terms: six((i) => start - k * i), rule: `Count down by ${k}s` };
   };
   const hard: (() => Seq)[] = [
+    () => {
+      const step = int(rng, 1, 3);
+      const terms = [int(rng, 1, 4)];
+      while (terms.length < 6) terms.push(terms[terms.length - 1] * 2 + step);
+      return { terms, rule: `Double, then add ${step}` };
+    },
     () => {
       const s = int(rng, 1, 3);
       return { terms: six((i) => s * 3 ** i), rule: "Multiply by 3 each time" };
@@ -85,7 +96,7 @@ export function numberSequence(tier: 0 | 1, rng: Rng): Seq {
   return pickOf(rng, pool)();
 }
 
-export const EMOJI = ["🔴", "🔵", "🟡", "🟢", "🟣", "🟠", "⭐", "🔺", "🔷", "❤️"];
+export const EMOJI = ["🔴", "🔵", "🟡", "🟢", "🟣", "🟠", "⭐", "🔺", "🔷", "❤️", "🍀", "🌙", "⚓", "🎵", "⚡", "🎈"];
 
 /** Eight items made by repeating a short unit, so the 8th is fixed by the first seven. */
 export function shapeSequence(tier: 0 | 1, rng: Rng): { items: string[]; unit: string[] } {
@@ -95,4 +106,28 @@ export function shapeSequence(tier: 0 | 1, rng: Rng): { items: string[]; unit: s
   const symbols = shuffled(rng, EMOJI).slice(0, letters.length);
   const unit = p.split("").map((ch) => symbols[letters.indexOf(ch)]);
   return { items: Array.from({ length: 8 }, (_, i) => unit[i % unit.length]), unit };
+}
+
+export function patternMission(tier: 0 | 1, round: number, rng: Rng) {
+  const kind = round <= 5 ? "next" : round <= 10 ? "missing" : "repair";
+  const symbols = round % 2 === 0;
+  let tiles: string[], rule: string;
+  if (symbols) {
+    const sequence = shapeSequence(tier, rng);
+    tiles = sequence.items;
+    rule = `Repeat ${sequence.unit.join(" ")}.`;
+  } else {
+    const sequence = numberSequence(tier, rng);
+    tiles = sequence.terms.map(String);
+    rule = sequence.rule + ".";
+  }
+  // Preserve the first whole unit and enough following terms to identify the rule.
+  const target = kind === "next" ? tiles.length - 1 : int(rng, symbols ? 4 : 2, tiles.length - 2);
+  const answer = tiles[target];
+  const wrong = symbols ? shuffled(rng, EMOJI.filter(s => s !== answer)) :
+    shuffled(rng, [-4, -3, -2, -1, 1, 2, 3, 4].map(k => Number(answer) + k).filter(v => v > 0)).map(String);
+  const options = shuffled(rng, [answer, ...wrong.slice(0, 3)]);
+  tiles[target] = kind === "repair" ? wrong[0] : "?";
+  const prompt = kind === "next" ? "What comes next?" : kind === "missing" ? "What belongs in the gap?" : "Which answer repairs the marked tile?";
+  return { kind, prompt, tiles, target, answer, options, rule, symbols };
 }
