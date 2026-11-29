@@ -51,6 +51,7 @@ const BOARD: Entry[] = [
   ["Chess", "3D board · checkmate the king", 0xb45309, "Chess"],
   ["Ludo", "Roll the dice · race tokens home", 0xb91c1c, "Ludo"],
   ["Snakes & Ladders", "Climb ladders · dodge snakes", 0x0f766e, "Snakes"],
+  ["Bhabhi Thulla", "Follow suit · avoid the thulla", 0x20665d, "Bhabhi"],
   ["Babytula", "Guide the hatchlings home", 0x20665d, "Babytula"],
 ];
 
@@ -170,8 +171,8 @@ export class MenuScene extends Phaser.Scene {
       const x = GAME_WIDTH / 2 + ((i % 3) - (inRow - 1) / 2) * 310;
       const y = learning ? 198 + Math.floor(i / 3) * 106 : 214 + Math.floor(i / 3) * 112;
       const atlas = games === ARENA ? "arena-covers" : COVERS[tab];
-      if (this.textures.exists(atlas)) {
-        this.makeCoverCard(x, y, atlas, i + (learning ? learnPage * 9 : 0), title, sub, key);
+      if (key !== "Bhabhi" && this.textures.exists(atlas)) {
+        this.makeCoverCard(x, y, atlas, i + (learning ? learnPage * 9 : 0) - (games === BOARD && key === "Babytula" ? 1 : 0), title, sub, key);
       } else {
         this.makePlayButton(x, y, title, sub, color, () => this.scene.start(key));
       }
