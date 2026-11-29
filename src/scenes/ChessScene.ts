@@ -4,7 +4,7 @@ import { burst3d, confettiRain3d, ringPulse3d } from "../games/shared/burst3d";
 import * as THREE from "three";
 import { gameAudio } from "../audio/sfx";
 import { setTouchChrome } from "../input/touchChrome";
-import { addMenuButton, pollEndTaps, resetTaps, showGameOver, showModePicker } from "../ui/arcadeKit";
+import { addMenuButton, makeButton, Btn, pollEndTaps, resetTaps, showGameOver, showModePicker } from "../ui/arcadeKit";
 import { AnimQueue, easeInOut } from "../ui/animQueue";
 import { Hud } from "../ui/hud";
 import { findUserData, ThreeStage } from "../ui/threeStage";
@@ -17,6 +17,8 @@ import { buildChessPiece, CHESS_PALETTE, ChessMaterials, makeChessMaterials } fr
 
 /** "easy" and "hard" play against the computer; "two" is pass-and-play on one iPad. */
 type Mode = "easy" | "hard" | "two";
+
+type Snapshot = { pos: Position; history: string[]; lastMove: Move | null };
 
 const TEX_KEY = "chess3d";
 const HOP_MS = 480;
@@ -37,6 +39,12 @@ export class ChessScene extends Phaser.Scene {
   private lockUntil = 0;
   private readyAt = 0;
   private flipped = false;
+  private past: Snapshot[] = [];
+  private future: Snapshot[] = [];
+  private undoButton!: Btn;
+  private redoButton!: Btn;
+  private endTimer?: Phaser.Time.TimerEvent;
+  private endObjects: Phaser.GameObjects.GameObject[] = [];
 
   private stage: ThreeStage | null = null;
   private squares: THREE.Mesh[] = [];
@@ -47,7 +55,7 @@ export class ChessScene extends Phaser.Scene {
   private mats: ChessMaterials | null = null;
   private queue = new AnimQueue();
   private hud!: Hud;
-  private hideMenu!: () => void;
+
 
   constructor() {
     super({ key: "Chess" });
@@ -65,6 +73,10 @@ export class ChessScene extends Phaser.Scene {
     this.lockUntil = 0;
     this.readyAt = Number.POSITIVE_INFINITY;
     this.flipped = false;
+    this.past = [];
+    this.future = [];
+    this.endTimer = undefined;
+    this.endObjects = [];
     this.stage = null;
     this.squares = [];
     this.pieces = new Map();
@@ -91,13 +103,14 @@ export class ChessScene extends Phaser.Scene {
     // On iPads the Menu button, turn label and hints sit above and below the board instead of on it.
     const hideBarMenu = boardChrome.start(this, goMenu);
     if (hideBarMenu) hideCanvasMenu();
-    this.hideMenu = () => {
-      hideCanvasMenu();
-      hideBarMenu?.();
-    };
+
 
     this.stage = ThreeStage.create(this, { key: TEX_KEY, exposure: 0.8, backdrop: ["#3b2f4f", "#120d18"], table: { size: 9.3, look: "walnut" } });
     this.hud = new Hud(this);
+    this.undoButton = makeButton(this, 780, 105, 140, 58, "↶ Undo", 0x475569, () => this.travel("undo"), 20, 100);
+    this.redoButton = makeButton(this, 905, 105, 100, 58, "↷ Redo", 0x475569, () => this.travel("redo"), 24, 100);
+    this.undoButton.container.setVisible(false);
+    this.redoButton.container.setVisible(false);
 
     if (!this.stage) {
       this.hud.setStatus("3D needs WebGL");
@@ -126,6 +139,7 @@ export class ChessScene extends Phaser.Scene {
         this.rebuildPieces();
         this.refreshMarkers();
         this.updateHud();
+        this.updateHistoryButtons();
       }
     );
   }
@@ -225,6 +239,9 @@ export class ChessScene extends Phaser.Scene {
     const capIndex = m.ep ? (m.from & ~7) + (m.to & 7) : m.cap ? m.to : -1;
     gameAudio.jump();
 
+    this.past.push(this.snapshot());
+    this.future = [];
+    this.updateHistoryButtons();
     const next = applyMove(this.pos, m);
     const before = this.history.slice();
     const finish = (): void => {
@@ -326,7 +343,6 @@ export class ChessScene extends Phaser.Scene {
     this.busy = true;
     this.legal = [];
     this.selected = null;
-    this.hideMenu();
     this.refreshMarkers();
     this.hud.setVisible(false);
     this.lockUntil = this.time.now + 900;
@@ -358,7 +374,56 @@ export class ChessScene extends Phaser.Scene {
     // A win: confetti first, then the card (the card's scrim would dim the 3D confetti).
     const won = result === "checkmate" && (this.mode === "two" || this.pos.turn === "b");
     if (won) this.winConfetti();
-    this.time.delayedCall(won ? 1600 : 600, () => showGameOver(this, detail, () => this.scene.restart(), () => this.scene.start("Menu"), title));
+    this.endTimer = this.time.delayedCall(won ? 1600 : 600, () => {
+      const before = new Set(this.children.list);
+      showGameOver(this, detail, () => this.scene.restart(), () => this.scene.start("Menu"), title);
+      this.endObjects = this.children.list.filter(item => !before.has(item));
+    });
+    this.updateHistoryButtons();
+  }
+
+  private snapshot(): Snapshot {
+    return { pos: this.pos, history: [...this.history], lastMove: this.lastMove };
+  }
+
+  private updateHistoryButtons(): void {
+    if (!this.undoButton || !this.redoButton) return;
+    this.undoButton.container.setVisible(this.past.length > 0);
+    this.redoButton.container.setVisible(this.future.length > 0);
+  }
+
+  private travel(direction: "undo" | "redo"): void {
+    if (this.time.now < this.readyAt || this.queue.busy || (this.busy && !this.dead)) return;
+    const source = direction === "undo" ? this.past : this.future;
+    const target = direction === "undo" ? this.future : this.past;
+    if (!source.length) return;
+    this.endTimer?.remove(false);
+    this.endObjects.forEach(object => object.destroy());
+    this.endObjects = [];
+    setTouchChrome("hidden");
+    this.dead = false;
+    this.busy = false;
+    this.hud.setVisible(true);
+    const step = (): void => {
+      target.push(this.snapshot());
+      const saved = source.pop()!;
+      this.pos = saved.pos;
+      this.history = [...saved.history];
+      this.lastMove = saved.lastMove;
+    };
+    step();
+    // Against the computer, rewind/replay a full turn when both moves exist.
+    if (this.mode !== "two" && this.pos.turn === "b" && source.length) step();
+    this.selected = null;
+    this.legal = legalMoves(this.pos);
+    this.flipped = this.mode === "two" && this.pos.turn === "b";
+    if (this.camCtl) this.camCtl.flipped = this.flipped;
+    this.rebuildPieces();
+    this.refreshMarkers();
+    const result = outcome(this.pos, this.history.slice(0, -1));
+    if (result !== "ongoing") this.finish(result);
+    else this.updateHud();
+    this.updateHistoryButtons();
   }
 
   private updateHud(): void {
