@@ -1,4 +1,7 @@
 import * as THREE from "three";
+import { gameAudio } from "../audio/sfx";
+import { pickRounds } from "../data/pickRounds";
+import { solarSurvey, type SurveyClue } from "./survey";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { getBest, saveBest } from "../ui/arcadeKit";
 import { CLUES, Clue, EARTH_KM, PLANETS, PlanetData, SUN_DATA } from "./solarData";
@@ -202,7 +205,7 @@ export function startSolar(onExit: () => void): () => void {
   root.id = "solar-root";
   root.style.cssText =
     "position:fixed;inset:0;z-index:200;background:#02030a;color:#fff;font-family:Nunito,system-ui,-apple-system,'Apple Color Emoji',sans-serif;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none;";
-  document.body.appendChild(root);
+  root.addEventListener("pointerdown", () => gameAudio.unlock(), { once: true });
 
   const renderer = new THREE.WebGLRenderer({ antialias: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
@@ -329,7 +332,8 @@ export function startSolar(onExit: () => void): () => void {
   let goalDist = 105;
   let adjusting = false;
   let mode: "explore" | "quiz" = "explore";
-  let quiz: { qs: Clue[]; i: number; score: number; correct: number; streak: number; answered: boolean } | null = null;
+  let survey = false;
+  let quiz: { qs: (Clue | SurveyClue)[]; i: number; score: number; correct: number; streak: number; answered: boolean } | null = null;
 
   const allBodies: Body[] = [sunBody, ...planets];
 
@@ -341,7 +345,7 @@ export function startSolar(onExit: () => void): () => void {
     return e;
   };
   const btnCss = (bg: string): string =>
-    `background:${bg};color:#fff;border:1px solid rgba(255,255,255,0.32);border-radius:999px;padding:10px 18px;min-height:44px;font-size:15px;font-weight:800;box-shadow:0 4px 0 rgba(0,0,0,.28),inset 0 1px 0 rgba(255,255,255,.3);cursor:pointer;font-family:inherit;touch-action:manipulation;`;
+    `background:${bg};color:#fff;border:1px solid rgba(255,255,255,0.32);border-radius:999px;padding:10px 18px;min-height:44px;min-width:44px;font-size:15px;font-weight:800;box-shadow:0 4px 0 rgba(0,0,0,.28),inset 0 1px 0 rgba(255,255,255,.3);cursor:pointer;font-family:inherit;touch-action:manipulation;`;
   const panelCss = "background:linear-gradient(160deg,rgba(40,34,88,.72),rgba(10,12,40,.82));border:1px solid rgba(255,255,255,0.22);border-radius:24px;padding:16px 18px;box-shadow:0 10px 30px rgba(0,0,0,.4),inset 0 1px 0 rgba(255,255,255,.2);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);";
 
   const top = h("div", "position:absolute;left:0;right:0;top:0;display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;padding:10px 12px;pointer-events:none;");
@@ -357,10 +361,11 @@ export function startSolar(onExit: () => void): () => void {
   slider.max = "4";
   slider.step = "0.1";
   slider.value = "1";
-  slider.style.cssText = "width:90px;";
+  slider.style.cssText = "width:76px;height:44px;";
   speedWrap.appendChild(slider);
   const quizBtn = h("button", btnCss("#7c3aed"), "🎯 Quiz");
-  rightBox.append(age7, age10, speedWrap, quizBtn);
+  const surveyBtn = h("button", btnCss("#10665d"), "Survey");
+  rightBox.append(age7, age10, speedWrap, quizBtn, surveyBtn);
   top.append(backBtn, title, rightBox);
 
   const info = h("div", panelCss + "position:absolute;right:12px;top:64px;width:min(350px,92vw);max-height:calc(100% - 150px);overflow-y:auto;display:none;font-size:15px;line-height:1.4;");
@@ -374,7 +379,7 @@ export function startSolar(onExit: () => void): () => void {
   const addChip = (id: string, label: string, dot: string): void => {
     const c = h(
       "button",
-      "flex:0 0 auto;display:flex;align-items:center;gap:7px;background:rgba(40,34,88,.75);color:#fff;border:2px solid rgba(255,255,255,.12);border-radius:999px;padding:10px 16px;min-height:44px;font-size:15px;font-weight:800;box-shadow:inset 0 1px 0 rgba(255,255,255,.2);cursor:pointer;font-family:inherit;touch-action:manipulation;",
+      "flex:0 0 auto;display:flex;align-items:center;gap:7px;background:rgba(40,34,88,.75);color:#fff;border:2px solid rgba(255,255,255,.12);border-radius:999px;padding:10px 16px;min-height:44px;min-width:44px;font-size:15px;font-weight:800;box-shadow:inset 0 1px 0 rgba(255,255,255,.2);cursor:pointer;font-family:inherit;touch-action:manipulation;",
       `<span style="width:12px;height:12px;border-radius:50%;background:${dot};display:inline-block"></span>${label}`
     );
     c.addEventListener("click", () => onChip(id));
@@ -385,7 +390,23 @@ export function startSolar(onExit: () => void): () => void {
   addChip("sun", "Sun", "#fbbf24");
   PLANETS.forEach((p) => addChip(p.id, p.name, p.color));
 
-  root.append(top, info, quizCard, hint, chips);
+  quizCard.dataset.scroll = "1";
+  quizCard.style.maxHeight = "calc(100% - 140px)";
+  quizCard.style.overflowY = "auto";
+  quizCard.className = info.className = "solar-panel";
+  chips.className = "solar-chips";
+  title.className = "solar-title";
+  speedWrap.className = "solar-speed";
+  const compact = document.createElement("style");
+  compact.textContent = `
+    @media (max-width: 900px) { #solar-root .solar-title { display:none } }
+    @media (orientation: portrait) {
+      #solar-root .solar-panel { top:130px !important; max-height:calc(100% - 250px) !important; box-sizing:border-box }
+      #solar-root .solar-chips { bottom:54px !important }
+      #portrait-hint { z-index:210 }
+    }`;
+  root.append(compact, top, info, quizCard, hint, chips);
+  document.body.appendChild(root);
 
   const setTierButtons = (): void => {
     age7.style.background = tier === 0 ? "#16a34a" : "#475569";
@@ -461,15 +482,17 @@ export function startSolar(onExit: () => void): () => void {
   }
 
   // ------------------------------------------------------------- quiz
-  const best = (): number => getBest("solar");
+  const scoreKey = () => survey ? `solar-survey-${tier}` : "solar";
+  const best = (): number => getBest(scoreKey());
 
   function renderQuiz(feedback = "", fact = ""): void {
     if (!quiz) return;
     const q = quiz.qs[quiz.i];
     const last = quiz.i >= quiz.qs.length - 1;
     quizCard.innerHTML = `
-      <div style="font-size:14px;color:#cbd5e1">Question ${quiz.i + 1} of ${quiz.qs.length} · Score ${quiz.score} · 🏆 Best ${best()}</div>
+      <div style="font-size:14px;color:#cbd5e1">${survey ? "Survey" : "Question"} ${quiz.i + 1} of ${quiz.qs.length} · Score ${quiz.score} · 🏆 Best ${best()}</div>
       <div style="font-size:24px;font-weight:800;margin:8px 0">🎯 ${q.q}</div>
+      ${"readings" in q ? `<div style="background:#173844;padding:8px;border-radius:10px;font-weight:800">${q.readings}</div>` : ""}
       <div style="font-size:14px;color:#cbd5e1">${quiz.answered ? "" : "Tap the planet in space — or pick it from the bar below"}</div>
       ${feedback ? `<div style="font-size:18px;font-weight:700;margin-top:8px">${feedback}</div><div style="font-size:14px;color:#fde68a;margin-top:6px">💡 ${fact}</div><button id="quiz-next" style="${btnCss("#16a34a")}margin-top:10px">${last ? "See results ▶" : "Next ▶"}</button>` : ""}`;
     quizCard.querySelector("#quiz-next")?.addEventListener("click", () => {
@@ -498,7 +521,7 @@ export function startSolar(onExit: () => void): () => void {
       quiz.streak = 0;
     }
     setFocus(right);
-    const fact = (tier === 0 ? right.data.easy : right.data.hard)[Math.floor(Math.random() * 4)];
+    const fact = "finding" in clue ? clue.finding : (tier === 0 ? right.data.easy : right.data.hard)[Math.floor(Math.random() * 4)];
     renderQuiz(ok ? `✅ Correct! It is ${right.name}.` : `❌ Not quite — the answer is ${right.name}!`, fact);
   }
 
@@ -507,7 +530,9 @@ export function startSolar(onExit: () => void): () => void {
     quizBtn.innerHTML = "🔭 Explore";
     info.style.display = "none";
     const pool = CLUES.filter((c) => (tier === 0 ? c.tier === 0 : c.tier === 1));
-    const qs = [...pool].sort(() => Math.random() - 0.5).slice(0, QUIZ_LEN);
+    const qs = survey ? solarSurvey(tier) : pickRounds(pool, QUIZ_LEN);
+    surveyBtn.style.display = "none";
+    age7.style.display = age10.style.display = "none";
     quiz = { qs, i: 0, score: 0, correct: 0, streak: 0, answered: false };
     setFocus(null);
     quizCard.style.display = "block";
@@ -516,9 +541,9 @@ export function startSolar(onExit: () => void): () => void {
 
   function endQuiz(): void {
     if (!quiz) return;
-    const record = saveBest("solar", quiz.score);
+    const record = saveBest(scoreKey(), quiz.score);
     quizCard.innerHTML = `
-      <div style="font-size:26px;font-weight:800">🏆 Quiz finished!</div>
+      <div style="font-size:26px;font-weight:800">🏆 ${survey ? "Survey complete!" : "Quiz finished!"}</div>
       <div style="font-size:20px;margin:8px 0">${quiz.correct} of ${quiz.qs.length} correct · Score ${quiz.score}</div>
       <div style="font-size:16px;color:#fde68a">Best score: ${best()}${record ? " — New record! 🎉" : ""}</div>
       <div style="display:flex;gap:10px;justify-content:center;margin-top:12px">
@@ -532,6 +557,8 @@ export function startSolar(onExit: () => void): () => void {
   function stopQuiz(): void {
     mode = "explore";
     quiz = null;
+    survey = false;
+    surveyBtn.style.display = age7.style.display = age10.style.display = "";
     quizBtn.innerHTML = "🎯 Quiz";
     quizCard.style.display = "none";
     setFocus(null);
@@ -539,6 +566,7 @@ export function startSolar(onExit: () => void): () => void {
 
   // ------------------------------------------------------------- events
   backBtn.addEventListener("click", () => onExit());
+  surveyBtn.addEventListener("click", () => { survey = true; startQuiz(); });
   quizBtn.addEventListener("click", () => (mode === "quiz" ? stopQuiz() : startQuiz()));
   age7.addEventListener("click", () => {
     tier = 0;
@@ -589,7 +617,7 @@ export function startSolar(onExit: () => void): () => void {
   markChips();
 
   // ------------------------------------------------------------- loop
-  const clock = new THREE.Clock();
+  let previousFrame = performance.now();
   const tmp = new THREE.Vector3();
   const zero = new THREE.Vector3();
   let raf = 0;
@@ -597,7 +625,9 @@ export function startSolar(onExit: () => void): () => void {
   const frame = (): void => {
     if (disposed) return;
     raf = requestAnimationFrame(frame);
-    const dt = Math.min(clock.getDelta(), 0.05);
+    const now = performance.now();
+    const dt = Math.min((now - previousFrame) / 1000, 0.05);
+    previousFrame = now;
     const sim = dt * speed;
 
     sunMesh.rotation.y += dt * 0.05 * Math.max(speed, 0.3);

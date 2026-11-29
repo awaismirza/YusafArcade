@@ -20,15 +20,21 @@ const ARCADE: Entry[] = [
 ];
 
 const LEARN: Entry[] = [
-  ["Math Rocket 🚀", "Maths that levels up", 0x2563eb, "Math"],
-  ["Word Wizard 🔤", "Unscramble & spell", 0xea580c, "Words"],
-  ["Brain Quiz 🧠", "Science, space & world", 0x059669, "Quiz"],
-  ["Clock Reader ⏰", "Learn to tell the time", 0x0369a1, "Clock"],
-  ["World Explorer 🌍", "Flags & capital cities", 0x1d4ed8, "World"],
-  ["Fraction Pizza 🍕", "Slices & fractions", 0xb91c1c, "Fractions"],
-  ["Missing Sign ➕", "+ − × ÷ equations", 0x7e22ce, "Operator"],
-  ["Shape Detective 🔷", "Name shapes · count sides", 0x0f766e, "Shapes"],
-  ["Solar Explorer 🪐", "3D tour of the planets", 0x1e3a8a, "Solar"],
+  ["Math Rocket 🚀", "Reach the Moon in 15 launches", 0x2563eb, "Math"],
+  ["Word Wizard 🔤", "Spelling, word families & context", 0xea580c, "Words"],
+  ["Brain Quiz 🧠", "Read field logs & test ideas", 0x059669, "Quiz"],
+  ["Clock Reader ⏰", "Read clocks & plan journeys", 0x0369a1, "Clock"],
+  ["World Explorer 🌍", "Flag stamps & atlas routes", 0x1d4ed8, "World"],
+  ["Fraction Pizza 🍕", "Compare, slice & share pizzas", 0xb91c1c, "Fractions"],
+  ["Missing Sign ➕", "Find the missing operation", 0x7e22ce, "Operator"],
+  ["Shape Detective 🔷", "Shapes, measures & clues", 0x0f766e, "Shapes"],
+  ["Solar Explorer 🪐", "Planet tours & survey missions", 0x1e3a8a, "Solar"],
+  ["Sound Orchard", "Grow words from sound chunks", 0x36804b, "SoundOrchard"],
+  ["Story Loom", "Weave a story into order", 0x7650a1, "StoryLoom"],
+  ["Market Maths", "Pay for goods & count change", 0x945724, "MarketMaths"],
+  ["Balance Bureau", "Weigh objects & solve for mass", 0x147781, "Balance"],
+  ["Melody Trail", "Read notes & play a phrase", 0x935173, "Melody"],
+  ["Circuit Garden", "Turn paths to light the garden", 0x386b39, "Circuit"],
 ];
 
 const PUZZLES: Entry[] = [
@@ -69,13 +75,15 @@ const TABS: { name: string; note: string; games: Entry[] }[] = [
 
 const launchParams = new URLSearchParams(window.location.search);
 const linkedGame = launchParams.get("play")?.toLowerCase();
-let initialGame = [...ARENA, ...PUZZLES].find(([, , , key]) => key.toLowerCase() === linkedGame)?.[3];
+let initialGame = [...ARENA, ...PUZZLES, ...LEARN].find(([, , , key]) => key.toLowerCase() === linkedGame)?.[3];
 const initialTab = initialGame ? TABS.findIndex(tab => tab.games.some(entry => entry[3] === initialGame))
   : ["arcade", "learn", "puzzles", "board", "arena"].indexOf(launchParams.get("tab") ?? "");
+let learnPage = LEARN.findIndex(entry => entry[3] === initialGame) >= 9 ? 1 : 0;
 let lastTab = Math.max(0, initialTab);
 
 export class MenuScene extends Phaser.Scene {
   private content: Phaser.GameObjects.GameObject[] = [];
+  private hint!: Phaser.GameObjects.Text;
   private tabs: { g: Phaser.GameObjects.Graphics; label: Phaser.GameObjects.Text; x: number }[] = [];
 
   constructor() {
@@ -111,7 +119,7 @@ export class MenuScene extends Phaser.Scene {
     });
 
     const hint = deviceUsesTouch() ? "Tap a game to start" : "Click a game to start";
-    this.add
+    this.hint = this.add
       .text(GAME_WIDTH / 2, GAME_HEIGHT - 26, hint, { fontFamily: FONT, fontSize: "16px", color: "#b9b0e6", fontStyle: "600" })
       .setOrigin(0.5);
 
@@ -135,14 +143,27 @@ export class MenuScene extends Phaser.Scene {
     });
 
     const { note, games } = TABS[tab];
-    if (note) {
+    const learning = games === LEARN;
+    this.hint.setVisible(!learning);
+    if (learning) {
+      ["Core games", "Learning labs"].forEach((name, page) => {
+        const x = 335 + page * 290;
+        const g = this.add.graphics();
+        drawPill(g, x, 502, 270, 50, learnPage === page ? 0x6d45a7 : 0x46386d);
+        const label = this.add.text(x, 502, name, { fontFamily: FONT, fontSize: "21px", fontStyle: "800", color: "#fff" }).setOrigin(0.5);
+        const hit = this.add.rectangle(x, 502, 270, 70, 0, 0.001).setInteractive({ useHandCursor: true });
+        hit.on("pointerdown", () => { learnPage = page; this.show(tab); });
+        this.content.push(g, label, hit);
+      });
+    } else if (note) {
       this.content.push(this.add.text(GAME_WIDTH / 2, 150, note, { fontFamily: FONT, fontSize: "16px", color: "#cfc6f5", fontStyle: "600" }).setOrigin(0.5));
     }
-    games.forEach(([title, sub, color, key], i) => {
+    const visible = learning ? games.slice(learnPage * 9, learnPage * 9 + 9) : games;
+    visible.forEach(([title, sub, color, key], i) => {
       const rowStart = Math.floor(i / 3) * 3;
-      const inRow = Math.min(3, games.length - rowStart);
+      const inRow = Math.min(3, visible.length - rowStart);
       const x = GAME_WIDTH / 2 + ((i % 3) - (inRow - 1) / 2) * 310;
-      const y = 214 + Math.floor(i / 3) * 112;
+      const y = learning ? 198 + Math.floor(i / 3) * 106 : 214 + Math.floor(i / 3) * 112;
       if (games === ARENA && this.textures.exists("arena-covers")) {
         this.makeArenaCard(x, y, i, title, sub, key);
       } else {

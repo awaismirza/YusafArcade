@@ -59,6 +59,10 @@ export class GameAudio {
     this.musicGain = null;
   }
 
+  playNote(frequency: number): void {
+    this.tone(frequency, 0.32, "triangle", 0.14);
+  }
+
   jump(): void {
     this.unlock();
     this.tone(520, 0.06, "square", 0.08);

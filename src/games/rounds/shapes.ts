@@ -1,5 +1,5 @@
 /** Shape Detective: flat shapes, 3D solids and the questions about them. Pure: no Phaser. */
-import { pickOf, shuffled, withCorrect } from "./rng";
+import { int, pickOf, shuffled, withCorrect } from "./rng";
 import type { RoundData, Rng } from "./types";
 
 export type Pt = { x: number; y: number };
@@ -63,36 +63,59 @@ export const SOLIDS: Record<string, { faces: number; edges: number; vertices: nu
 const EASY_SOLIDS = ["Cube", "Sphere", "Cone", "Cylinder", "Pyramid"];
 const EASY = ["Triangle", "Square", "Rectangle", "Circle", "Oval", "Semicircle", "Pentagon", "Hexagon", "Star"];
 const HARD = ["Pentagon", "Hexagon", "Heptagon", "Octagon", "Nonagon", "Rhombus", "Trapezoid", "Parallelogram", "Decagon", "Cross"];
-const article = (name: string): string => (/^[AEIOU]/.test(name) ? "an" : "a");
 
-export type ShapeRound = RoundData & { drawing: { kind: "flat" | "solid"; name: string } };
+type Grid = { columns: number; rows: number; side: number; missingSide: boolean };
+export type ShapeRound = RoundData & { drawing: { kind: "flat" | "solid"; name: string; grid?: Grid } };
 
-export function shapeRound(tier: 0 | 1, rng: Rng): ShapeRound {
-  const r = rng();
-  if (tier === 1 && r < 0.17) {
-    const name = pickOf(rng, Object.keys(SOLIDS));
-    const faces = SOLIDS[name].faces;
-    const others = Object.values(SOLIDS).map((s) => s.faces);
-    const wrong = shuffled(rng, [...others, faces + 1, faces - 1, faces + 2, faces * 2].filter((v) => v > 0 && v !== faces)).map(String);
-    const o = withCorrect(rng, String(faces), wrong);
-    return { prompt: `How many faces does ${article(name)} ${name.toLowerCase()} have?`, ...o, explain: SOLIDS[name].fact, cols: 4, w: 190, fontSize: 40, drawing: { kind: "solid", name } };
-  }
-  if ((tier === 0 && r < 0.25) || (tier === 1 && r < 0.35)) {
-    const pool = tier === 0 ? EASY_SOLIDS : Object.keys(SOLIDS);
-    const name = pickOf(rng, pool);
-    const o = withCorrect(rng, name, shuffled(rng, pool));
-    return { prompt: "What is the name of this 3D shape?", ...o, explain: SOLIDS[name].fact, cols: 2, w: 340, fontSize: 30, drawing: { kind: "solid", name } };
-  }
-  if (tier === 1 && r < 0.65) {
-    const name = pickOf(rng, ["Pentagon", "Hexagon", "Heptagon", "Octagon", "Nonagon", "Decagon"]);
-    const n = SHAPES[name].sides;
-    const wrong = shuffled(rng, [n - 2, n - 1, n + 1, n + 2, n + 3].filter((v) => v >= 3)).map(String);
-    const o = withCorrect(rng, String(n), wrong);
-    return { prompt: "How many sides does this shape have?", ...o, explain: `It is ${article(name)} ${name.toLowerCase()}. ${SHAPES[name].fact}`, cols: 4, w: 190, fontSize: 40, drawing: { kind: "flat", name } };
-  }
-  const pool = tier === 0 ? EASY : HARD;
-  const name = pickOf(rng, pool);
-  const o = withCorrect(rng, name, shuffled(rng, pool));
-  return { prompt: "What is the name of this shape?", ...o, explain: SHAPES[name].fact, cols: 2, w: 340, fontSize: 30, drawing: { kind: "flat", name } };
+function measuredRectangle(tier: 0 | 1, round: number, rng: Rng): ShapeRound {
+  const columns = int(rng, 4, 7);
+  const rows = int(rng, 2, columns - 1);
+  const side = tier ? pickOf(rng, [2, 3, 5]) : 1;
+  const width = columns * side;
+  const height = rows * side;
+  const perimeter = 2 * (width + height);
+  const area = width * height;
+  const missingSide = tier === 1 && round === 15;
+  const boundary = round % 2 === 0;
+  const answer = missingSide ? height : boundary ? perimeter : area;
+  const prompt = missingSide ? `The perimeter is ${perimeter} cm. How tall is this rectangle?`
+    : boundary ? "How many centimetres around the outside?" : "What area does the rectangle cover in cm²?";
+  const explain = missingSide ? `Half the perimeter is ${perimeter / 2} cm. Take away the ${width} cm width to get ${height} cm.`
+    : boundary ? `Trace all four edges: ${width} + ${height} + ${width} + ${height} = ${perimeter} cm.`
+      : `Area counts square centimetres. ${width} cm across × ${height} cm tall = ${area} cm².`;
+  const wrong = [area, perimeter, width + height, answer + side, answer + 2 * side, answer + 3 * side].map(String);
+  return { prompt, explain, ...withCorrect(rng, String(answer), shuffled(rng, wrong)), cols: 4, w: 190, fontSize: 40,
+    drawing: { kind: "flat", name: "Rectangle", grid: { columns, rows, side, missingSide } } };
 }
 
+export function shapeRound(tier: 0 | 1, rng: Rng, round = int(rng, 1, 15)): ShapeRound {
+  if (round > 10) return measuredRectangle(tier, round, rng);
+  if (round <= 5) {
+    const solid = round % 2 === 0;
+    const pool = solid ? (tier ? Object.keys(SOLIDS) : EASY_SOLIDS) : (tier ? HARD : EASY);
+    const name = pickOf(rng, pool);
+    // A square is also a rectangle. A rhombus is also a parallelogram and a cube is a cuboid.
+    const includesShape: Record<string, string> = { Square: "Rectangle", Rhombus: "Parallelogram", Cube: "Cuboid", Circle: "Oval" };
+    const o = withCorrect(rng, name, shuffled(rng, pool.filter(x => x !== includesShape[name])));
+    return { prompt: solid ? "What is the name of this 3D shape?" : "What is the name of this shape?",
+      ...o, explain: solid ? SOLIDS[name].fact : SHAPES[name].fact, cols: 2, w: 340, fontSize: 30, drawing: { kind: solid ? "solid" : "flat", name } };
+  }
+  if (round % 2 === 0 && tier === 1) {
+    const name = pickOf(rng, ["Cube", "Cuboid", "Triangular prism", "Pyramid"]);
+    const feature = round === 6 ? "faces" : round === 8 ? "edges" : "vertices";
+    const count = SOLIDS[name][feature];
+    const guide = feature === "faces" ? SOLIDS[name].fact : feature === "edges"
+      ? (name === "Pyramid" ? "Count 4 edges around the base and 4 up to the tip." : name === "Triangular prism" ? "Each triangle has 3 edges. Three more join the ends." : "Count 4 edges on top, 4 underneath and 4 joining them.")
+      : (name === "Pyramid" ? "The four corners of the base and the tip make five vertices." : name === "Triangular prism" ? "Each triangular end has 3 corners. Count both ends." : "Count 4 corners on top and 4 underneath.");
+    return { prompt: `How many ${feature} does this ${name.toLowerCase()} have?`,
+      ...withCorrect(rng, String(count), shuffled(rng, [count - 2, count - 1, count + 1, count + 2]).map(String)),
+      explain: guide, cols: 4, w: 190, fontSize: 40, drawing: { kind: "solid", name } };
+  }
+  const name = pickOf(rng, tier ? ["Pentagon", "Hexagon", "Heptagon", "Octagon", "Nonagon", "Decagon"] : ["Triangle", "Square", "Rectangle", "Pentagon", "Hexagon"]);
+  const n = SHAPES[name].sides;
+  const corners = round % 2 === 0;
+  return { prompt: corners ? "How many corners does this shape have?" : "How many sides does this shape have?",
+    ...withCorrect(rng, String(n), shuffled(rng, [n - 2, n - 1, n + 1, n + 2]).map(String)),
+    explain: `Trace once around the ${name.toLowerCase()}. Its ${n} straight sides meet at ${n} corners.`,
+    cols: 4, w: 190, fontSize: 40, drawing: { kind: "flat", name } };
+}

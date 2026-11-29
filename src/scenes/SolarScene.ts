@@ -1,5 +1,5 @@
 import Phaser from "phaser";
-import { FONT } from "../ui/theme";
+import { addMenuButton, FONT } from "../ui/arcadeKit";
 import { GAME_HEIGHT, GAME_WIDTH } from "../config";
 import { setTouchChrome } from "../input/touchChrome";
 
@@ -32,6 +32,11 @@ export class SolarScene extends Phaser.Scene {
         this.dispose = startSolar(() => this.scene.start("Menu"));
         loading.destroy();
       })
-      .catch(() => loading.setText("Sorry, the 3D view could not start on this device."));
+      .catch(() => {
+        if (this.closed) return;
+        document.getElementById("solar-root")?.remove();
+        loading.setText("This browser could not open the 3D solar system.");
+        addMenuButton(this, () => this.scene.start("Menu"));
+      });
   }
 }

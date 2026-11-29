@@ -5,13 +5,9 @@ import { PALETTES } from "../ui/palettes";
 import { GAME_WIDTH } from "../config";
 import { gameAudio } from "../audio/sfx";
 import { setTouchChrome } from "../input/touchChrome";
-import { pickRounds } from "../data/pickRounds";
-import { EASY_WORDS as EASY, HARD_WORDS as HARD, W } from "../data/wordBank";
+import { wordMissions } from "../data/wordMissions";
+import type { W } from "../data/wordBank";
 import { addMenuButton, Btn, FONT, makeButton, pollEndTaps, resetTaps, showGameOver, showLevelPicker } from "../ui/arcadeKit";
-
-const ROUNDS = 8;
-
-
 
 
 type Tile = { btn: Btn; ch: string; used: boolean };
@@ -65,9 +61,9 @@ export class WordScene extends Phaser.Scene {
   create(): void {
     setTouchChrome("hidden");
     setGradientBackground(this, PALETTES.words);
-    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => setTouchChrome("hidden"));
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => { setTouchChrome("hidden"); gameAudio.stopMusic(); });
 
-    this.title = addChip(this, GAME_WIDTH / 2, 34, { width: 200 });
+    this.title = addChip(this, GAME_WIDTH / 2, 34, { width: 290 });
     this.scoreText = addChip(this, GAME_WIDTH - 100, 34, { icon: "⭐", width: 150 });
     this.scoreText.setText("Score 0");
     this.clueEmoji = this.add.text(GAME_WIDTH / 2, 120, "", { fontFamily: FONT, fontSize: "84px" }).setOrigin(0.5);
@@ -84,18 +80,20 @@ export class WordScene extends Phaser.Scene {
     makeButton(this, GAME_WIDTH / 2, y, 170, 52, "⌫ Back", 0x475569, () => this.back(), 20);
     makeButton(this, GAME_WIDTH / 2 + 190, y, 170, 52, "Skip ▶", 0x7c3aed, () => this.skip(), 20);
 
-    this.input.keyboard!.on("keydown", (e: KeyboardEvent) => {
-      if (this.busy || this.dead) return;
+    const onKey = (e: KeyboardEvent): void => {
+      if (e.repeat || this.busy || this.dead) return;
       if (e.key === "Backspace") this.back();
       else if (/^[a-zA-Z]$/.test(e.key)) {
         const ch = e.key.toUpperCase();
         const idx = this.tiles.findIndex((t) => !t.used && t.ch === ch);
         if (idx >= 0) this.pickTile(idx);
       }
-    });
+    };
+    window.addEventListener("keydown", onKey);
+    this.events.once("shutdown", () => window.removeEventListener("keydown", onKey));
 
-    showLevelPicker(this, "Word Wizard 🔤", "Unscramble the letters to spell the word!\nTap the letters, or type on a keyboard.", (tier) => {
-      this.words = pickRounds(tier === 0 ? EASY : HARD, ROUNDS);
+    showLevelPicker(this, "Word Wizard 🔤", "Solve clues, build word families and finish sentences.\nTap letters or type to spell each word.", (tier) => {
+      this.words = wordMissions(tier);
       gameAudio.unlock();
       gameAudio.startMusic();
       this.nextWord();
@@ -123,7 +121,8 @@ export class WordScene extends Phaser.Scene {
     this.current = w;
     this.hintsThisWord = 0;
     this.busy = false;
-    this.title.setText(`Word ${this.round} of ${this.words.length}`);
+    const chapter = ["Word clues", "Word families", "In context"][Math.floor((this.round - 1) / 4)];
+    this.title.setText(`${chapter} · ${this.round}/${this.words.length}`);
     this.scoreText.setText(`Score ${this.score}`);
     this.hintBtn.text.setText(`💡 Hint (${this.hints})`);
 
@@ -219,9 +218,10 @@ export class WordScene extends Phaser.Scene {
   }
 
   private skip(): void {
-    if (this.busy || this.dead) return;
+    if (this.busy || this.dead || !this.current) return;
     this.busy = true;
-    this.nextWord();
+    this.slotTexts.forEach((slot, i) => slot.setText(this.current!.word[i]));
+    this.time.delayedCall(1500, () => this.nextWord());
   }
 
   private check(): void {
@@ -237,12 +237,13 @@ export class WordScene extends Phaser.Scene {
       this.time.delayedCall(950, () => this.nextWord());
     } else {
       gameAudio.hit();
-      this.slotRects.forEach((r) => r.setFillStyle(0xb91c1c));
+      const prefix = [...guess].findIndex((ch, i) => ch !== this.current!.word[i]);
+      this.slotRects.forEach((r, i) => r.setFillStyle(i < prefix ? 0x15803d : 0xb91c1c));
       this.cameras.main.shake(120, 0.005);
       this.time.delayedCall(600, () => {
         this.slotRects.forEach((r) => r.setFillStyle(0x431407));
-        this.resetChosen();
         this.busy = false;
+        while (this.chosen.length > prefix) this.back();
       });
     }
   }

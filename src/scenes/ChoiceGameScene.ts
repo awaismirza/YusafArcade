@@ -19,6 +19,7 @@ export type Round = {
   options: string[];
   correct: number;
   explain: string;
+  boardY?: number;
   cols?: number;
   w?: number;
   fontSize?: number;
@@ -145,7 +146,7 @@ export abstract class ChoiceGameScene extends Phaser.Scene {
     this.prompt.setText(r.prompt);
     if (r.visual) this.shown.push(...r.visual());
 
-    this.board = new ChoiceBoard(this, GAME_WIDTH / 2, 262, r.cols ?? 2, r.w ?? 380, 76);
+    this.board = new ChoiceBoard(this, GAME_WIDTH / 2, r.boardY ?? 262, r.cols ?? 2, r.w ?? 380, 76);
     const pal = PALETTES[this.cfg.palette ?? ""];
     if (pal) this.board.base = shade(pal.top, 0.12);
     this.board.show(

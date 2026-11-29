@@ -1,18 +1,18 @@
 import Phaser from "phaser";
 import { FONT } from "../ui/arcadeKit";
-import { ChoiceGameScene, GameCfg, Round, pick, shuffle, withAnswer } from "./ChoiceGameScene";
+import { ChoiceGameScene, GameCfg, Round } from "./ChoiceGameScene";
 
-const fmt = (h: number, m: number): string => `${h}:${String(m).padStart(2, "0")}`;
-const wrapH = (h: number): number => ((h + 11) % 12) + 1;
+import { clockRound } from "../games/rounds/clock";
 
 export class ClockScene extends ChoiceGameScene {
   protected readonly cfg: GameCfg = {
     title: "Clock Reader ⏰",
-    subtitle: "Read the clock and pick the right time!",
+    subtitle: "Read the hands, plan a trip, then measure elapsed time.",
     bg: 0x0c4a6e,
     palette: "clock",
     end: "Time Master!",
     best: "clock",
+    rounds: 15,
   };
 
   constructor() {
@@ -21,9 +21,9 @@ export class ClockScene extends ChoiceGameScene {
 
   private drawClock(h: number, m: number): Phaser.GameObjects.GameObject[] {
     const objs: Phaser.GameObjects.GameObject[] = [];
-    const cx = 480;
-    const cy = 178;
-    const r = 62;
+    const cx = 360;
+    const cy = 215;
+    const r = 80;
     const g = this.add.graphics();
     objs.push(g);
     g.fillStyle(0xffffff, 1);
@@ -37,52 +37,30 @@ export class ClockScene extends ChoiceGameScene {
       const n = i === 0 ? 12 : i;
       objs.push(
         this.add
-          .text(cx + Math.cos(a) * (r - 19), cy + Math.sin(a) * (r - 19), String(n), { fontFamily: FONT, fontSize: "14px", color: "#0f172a", fontStyle: "700" })
+          .text(cx + Math.cos(a) * (r - 19), cy + Math.sin(a) * (r - 19), String(n), { fontFamily: FONT, fontSize: "16px", color: "#0f172a", fontStyle: "700" })
           .setOrigin(0.5)
       );
     }
     const hourA = Phaser.Math.DegToRad(((h % 12) + m / 60) * 30 - 90);
     const minA = Phaser.Math.DegToRad(m * 6 - 90);
     g.lineStyle(6, 0x0f172a, 1);
-    g.lineBetween(cx, cy, cx + Math.cos(hourA) * 32, cy + Math.sin(hourA) * 32);
+    g.lineBetween(cx, cy, cx + Math.cos(hourA) * 41, cy + Math.sin(hourA) * 41);
     g.lineStyle(4, 0x2563eb, 1);
-    g.lineBetween(cx, cy, cx + Math.cos(minA) * 48, cy + Math.sin(minA) * 48);
+    g.lineBetween(cx, cy, cx + Math.cos(minA) * 60, cy + Math.sin(minA) * 60);
     g.fillStyle(0xdc2626, 1);
     g.fillCircle(cx, cy, 4);
     return objs;
   }
 
-  protected makeRound(tier: 0 | 1): Round {
-    const h = Phaser.Math.Between(1, 12);
-    const m = tier === 0 ? pick([0, 30]) : pick([0, 5, 10, 15, 15, 20, 25, 30, 35, 40, 45, 45, 50, 55]);
-    const correct = fmt(h, m);
-
-    const wrong: string[] = [];
-    if (m % 5 === 0 && m !== 0) wrong.push(fmt(m / 5, ((h % 12) * 5) % 60)); // hands swapped
-    wrong.push(fmt(wrapH(h + 1), m), fmt(wrapH(h - 1), m));
-    wrong.push(fmt(h, (m + (tier === 0 ? 30 : pick([5, 10, 15, 30]))) % 60));
-    wrong.push(fmt(wrapH(h + pick([2, 3, 5])), m));
-    const opts = withAnswer(correct, shuffle(wrong));
-    let guard = 0;
-    while (opts.options.length < 4 && guard++ < 30) {
-      const extra = fmt(Phaser.Math.Between(1, 12), tier === 0 ? pick([0, 30]) : pick([0, 15, 30, 45, 5, 10]));
-      if (!opts.options.includes(extra)) opts.options.push(extra);
-    }
-
-    const minuteAt = m === 0 ? 12 : m / 5;
-    const explain =
-      m % 5 === 0
-        ? `The short hour hand is near ${h} and the long minute hand points to ${minuteAt}, so it is ${correct}.`
-        : `It is ${correct}.`;
+  protected makeRound(tier: 0 | 1, round: number): Round {
+    const q = clockRound(tier, round, Math.random);
     return {
-      prompt: "What time does the clock show?",
-      visual: () => this.drawClock(h, m),
-      options: opts.options,
-      correct: opts.options.indexOf(correct),
-      explain,
-      cols: 4,
-      w: 190,
-      fontSize: 34,
+      ...q,
+      visual: () => [
+        ...this.drawClock(Math.floor(q.start / 60), q.start % 60),
+        this.add.text(610, 215, q.model, { fontFamily: FONT, fontSize: "24px", color: "#e0f2fe", align: "center", lineSpacing: 8 }).setOrigin(0.5),
+      ],
+      cols: 4, w: 190, fontSize: 34, boardY: 350,
     };
   }
 }

@@ -1,5 +1,6 @@
 import Phaser from "phaser";
-import { shapeRound, SHAPES } from "../games/rounds/shapes";
+import { FONT } from "../ui/arcadeKit";
+import { shapeRound, SHAPES, type ShapeRound } from "../games/rounds/shapes";
 import { ChoiceGameScene, GameCfg, Round, pick } from "./ChoiceGameScene";
 
 const COLORS = [0xf97316, 0x22c55e, 0x3b82f6, 0xec4899, 0xeab308, 0xa855f7, 0x14b8a6];
@@ -7,20 +8,34 @@ const COLORS = [0xf97316, 0x22c55e, 0x3b82f6, 0xec4899, 0xeab308, 0xa855f7, 0x14
 export class ShapesScene extends ChoiceGameScene {
   protected readonly cfg: GameCfg = {
     title: "Shape Detective 🔷",
-    subtitle: "Name the shapes and count their sides!",
+    subtitle: "Identify shapes, inspect their features, then measure tiled gardens.",
     bg: 0x134e4a,
     palette: "shapes",
     end: "Shape Expert!",
     best: "shapes",
+    rounds: 15,
   };
 
   constructor() {
     super("Shapes");
   }
 
-  private drawShape(kind: "flat" | "solid", name: string): Phaser.GameObjects.GameObject[] {
-    // Drawn around (0, 0) and scaled to fit the gap between the question (y 112) and the answers (y 224).
-    const g = this.add.graphics().setPosition(480, 176).setScale(0.7);
+  private drawShape({ kind, name, grid }: ShapeRound["drawing"], large: boolean): Phaser.GameObjects.GameObject[] {
+    if (grid) {
+      const { columns, rows, side, missingSide } = grid;
+      const cell = Math.min(34, 115 / rows);
+      const left = 480 - (columns * cell) / 2;
+      const top = 218 - (rows * cell) / 2;
+      const g = this.add.graphics();
+      g.fillStyle(0x38bda9).fillRect(left, top, columns * cell, rows * cell);
+      g.lineStyle(2, 0xcffff4);
+      for (let i = 0; i <= columns; i++) g.lineBetween(left + i * cell, top, left + i * cell, top + rows * cell);
+      for (let i = 0; i <= rows; i++) g.lineBetween(left, top + i * cell, left + columns * cell, top + i * cell);
+      const style = { fontFamily: FONT, fontSize: "21px", fontStyle: "800", color: "#ffffff" };
+      return [g, this.add.text(480, top - 15, `${columns * side} cm`, style).setOrigin(0.5),
+        this.add.text(left - 12, 218, missingSide ? "? cm" : `${rows * side} cm`, style).setOrigin(1, 0.5)];
+    }
+    const g = this.add.graphics().setPosition(480, large ? 215 : 176).setScale(large ? 1.05 : 0.68);
     const color = pick(COLORS);
     const cx = 0;
     const cy = 0;
@@ -83,9 +98,9 @@ export class ShapesScene extends ChoiceGameScene {
         poly(color, [[20, 70], [80, 36], [0, -70]]);
         break;
       case "Triangular prism":
-        poly(color, [[-80, 50], [40, 50], [40, -10], [-80, -10]]);
-        poly(light, [[-80, -10], [40, -10], [70, -60], [-50, -60]]);
-        poly(dark, [[40, 50], [100, 0], [70, -60], [40, -10]]);
+        poly(light, [[-76, 48], [-42, -40], [58, -62], [24, 26]]);
+        poly(dark, [[-42, -40], [-8, 48], [92, 26], [58, -62]]);
+        poly(color, [[-76, 48], [-8, 48], [-42, -40]]);
         break;
       case "Cylinder":
         g.fillStyle(color, 1);
@@ -94,9 +109,7 @@ export class ShapesScene extends ChoiceGameScene {
         g.lineStyle(3, 0xffffff, 0.85);
         g.lineBetween(cx - 55, cy - 50, cx - 55, cy + 50);
         g.lineBetween(cx + 55, cy - 50, cx + 55, cy + 50);
-        g.beginPath();
-        g.arc(cx, cy + 50, 55, 0, Math.PI, false);
-        g.strokePath();
+
         g.fillStyle(light, 1);
         g.fillEllipse(cx, cy - 50, 110, 34);
         g.strokeEllipse(cx, cy - 50, 110, 34);
@@ -123,8 +136,8 @@ export class ShapesScene extends ChoiceGameScene {
     }
   }
 
-  protected makeRound(tier: 0 | 1): Round {
-    const r = shapeRound(tier, Math.random);
-    return { ...r, visual: () => this.drawShape(r.drawing.kind, r.drawing.name) };
+  protected makeRound(tier: 0 | 1, round: number): Round {
+    const r = shapeRound(tier, Math.random, round);
+    return { ...r, boardY: r.cols === 4 ? 350 : 272, visual: () => this.drawShape(r.drawing, r.cols === 4) };
   }
 }

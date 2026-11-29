@@ -2,6 +2,8 @@
 import { int, pickOf, shuffled, withCorrect } from "./rng";
 import type { RoundData, Rng } from "./types";
 
+type OperatorRound = RoundData & { balance?: [string, string] };
+
 export type Op = "+" | "−" | "×" | "÷";
 export const OPS: Op[] = ["+", "−", "×", "÷"];
 
@@ -68,6 +70,8 @@ function twoStep(rng: Rng): RoundData {
     for (const p of shuffled(rng, OPS)) {
       for (const q of shuffled(rng, OPS)) {
         const pair = `${p} ${q}`;
+        // A fractional intermediate can still finish on a whole number.
+        if (p === "÷" && q === "×" && a * c === d * b) continue;
         if (pair !== rightPair && applyTwo(a, p, b, q, c) !== d) others.push(pair);
       }
     }
@@ -102,13 +106,14 @@ function missingNumber(tier: 0 | 1, rng: Rng): RoundData {
 }
 
 function expression(tier: 0 | 1, rng: Rng): { text: string; value: number } {
-  for (;;) {
+  for (let attempt = 0; attempt < 50; attempt++) {
     const op = pickOf(rng, tier === 0 ? OPS.slice(0, 3) : OPS);
     const a = int(rng, 2, tier === 0 ? 12 : 30);
     const b = int(rng, 2, tier === 0 ? 9 : 12);
     const v = apply(a, op, b);
     if (v !== null && v >= 0) return { text: `${a} ${op} ${b}`, value: v };
   }
+  return { text: "5 + 3", value: 8 };
 }
 
 function compare(tier: 0 | 1, rng: Rng): RoundData {
@@ -138,16 +143,42 @@ function brackets(rng: Rng): RoundData {
   return { prompt: "Work out the brackets first!", visual: { kind: "text", text: `(${a} ${op} ${b}) × ${c} = □` }, ...o, explain: `${a} ${op} ${b} = ${inner}, then ${inner} × ${c} = ${answer}.`, cols: 4, w: 190, fontSize: 44 };
 }
 
-export function operatorRound(tier: 0 | 1, rng: Rng): RoundData {
-  const r = rng();
-  if (tier === 0) {
-    if (r < 0.55) return missingSign(0, rng);
-    if (r < 0.8) return missingNumber(0, rng);
-    return compare(0, rng);
+function balance(tier: 0 | 1, round: number, rng: Rng): OperatorRound {
+  const group = int(rng, 3, tier ? 9 : 5);
+  const each = int(rng, 3, tier ? 12 : 6);
+  const total = group * each;
+  const offset = int(rng, 1, group - 1);
+  const findSign = round % 2 === 1;
+  let left = `${group} × ${each}`;
+  let right = tier ? `(□ + ${offset}) × ${each}` : `${total - offset} + □`;
+  let choices;
+  let explain;
+  if (findSign) {
+    const op = pickOf(rng, tier ? OPS : OPS.slice(0, 3));
+    const operands: Record<Op, [number, number]> = {
+      "+": [total - offset, offset], "−": [total + offset, offset], "×": [group, each], "÷": [total, group],
+    };
+    const [a, b] = operands[op];
+    const target = apply(a, op, b)!;
+    left = `${a} □ ${b}`;
+    const addend = Math.min(offset, target - 1);
+    right = op === "×" || op === "÷" ? `${target - addend} + ${addend}` : `${group} × ${each}`;
+    explain = `First solve the right side: ${right} = ${target}. Then match it: ${a} ${op} ${b} = ${target}.`;
+    choices = { options: [...OPS], correct: OPS.indexOf(op) };
+  } else {
+    const missing = tier ? group - offset : offset;
+    choices = withCorrect(rng, String(missing), [missing + 1, missing + 2, missing + 3].map(String));
+    explain = tier ? `Both sides have groups of ${each}. The box plus ${offset} must be ${group}, so the box holds ${missing}.`
+      : `The left side makes ${total}. Count on from ${total - offset} to ${total} to find ${offset}.`;
   }
-  if (r < 0.3) return twoStep(rng);
-  if (r < 0.55) return missingSign(1, rng);
-  if (r < 0.7) return missingNumber(1, rng);
-  if (r < 0.85) return compare(1, rng);
-  return brackets(rng);
+  return { prompt: `Which ${findSign ? "sign" : "number"} balances the two sides?`, balance: [left, right], explain, ...choices, cols: 4, w: 190, fontSize: 44 };
+}
+
+export function operatorRound(tier: 0 | 1, rng: Rng, round = int(rng, 1, 15)): OperatorRound {
+  if (round <= 5) return round % 2 === 1 ? missingSign(tier, rng) : missingNumber(tier, rng);
+  if (round <= 10) {
+    if (!tier || round % 2 === 0) return compare(tier, rng);
+    return round === 7 ? brackets(rng) : twoStep(rng);
+  }
+  return balance(tier, round, rng);
 }
