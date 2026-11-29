@@ -20,15 +20,15 @@ const ARCADE: Entry[] = [
 ];
 
 const LEARN: Entry[] = [
-  ["Math Rocket 🚀", "Reach the Moon in 15 launches", 0x2563eb, "Math"],
-  ["Word Wizard 🔤", "Spelling, word families & context", 0xea580c, "Words"],
-  ["Brain Quiz 🧠", "Read field logs & test ideas", 0x059669, "Quiz"],
-  ["Clock Reader ⏰", "Read clocks & plan journeys", 0x0369a1, "Clock"],
-  ["World Explorer 🌍", "Flag stamps & atlas routes", 0x1d4ed8, "World"],
-  ["Fraction Pizza 🍕", "Compare, slice & share pizzas", 0xb91c1c, "Fractions"],
-  ["Missing Sign ➕", "Find the missing operation", 0x7e22ce, "Operator"],
-  ["Shape Detective 🔷", "Shapes, measures & clues", 0x0f766e, "Shapes"],
-  ["Solar Explorer 🪐", "Planet tours & survey missions", 0x1e3a8a, "Solar"],
+  ["Math Rocket", "Reach the Moon in 15 launches", 0x2563eb, "Math"],
+  ["Word Wizard", "Spelling, word families & context", 0xea580c, "Words"],
+  ["Brain Quiz", "Read field logs & test ideas", 0x059669, "Quiz"],
+  ["Clock Reader", "Read clocks & plan journeys", 0x0369a1, "Clock"],
+  ["World Explorer", "Flag stamps & atlas routes", 0x1d4ed8, "World"],
+  ["Fraction Pizza", "Compare, slice & share pizzas", 0xb91c1c, "Fractions"],
+  ["Missing Sign", "Find the missing operation", 0x7e22ce, "Operator"],
+  ["Shape Detective", "Shapes, measures & clues", 0x0f766e, "Shapes"],
+  ["Solar Explorer", "Planet tours & survey missions", 0x1e3a8a, "Solar"],
   ["Sound Orchard", "Grow words from sound chunks", 0x36804b, "SoundOrchard"],
   ["Story Loom", "Weave a story into order", 0x7650a1, "StoryLoom"],
   ["Market Maths", "Pay for goods & count change", 0x945724, "MarketMaths"],
@@ -38,19 +38,20 @@ const LEARN: Entry[] = [
 ];
 
 const PUZZLES: Entry[] = [
-  ["Pattern Master 🔍", "Predict, fill gaps and repair patterns", 0x7c3aed, "Pattern"],
-  ["Odd One Out 🧐", "15 cases · find the hidden rule", 0xbe185d, "Odd"],
-  ["Memory Lights 💡", "Classic chains · 12 signal missions", 0x4338ca, "Simon"],
-  ["Slide Puzzle 🧩", "Six destination maps per size", 0xb45309, "Slide"],
-  ["Mini Sudoku 🔢", "4×4 and 6×6 campaigns · cell clues", 0x1e40af, "Sudoku"],
-  ["Code the Robot 🤖", "18 routes · collect beacons in order", 0x0d9488, "Robot"],
+  ["Pattern Master", "Predict, fill gaps and repair patterns", 0x7c3aed, "Pattern"],
+  ["Odd One Out", "15 cases · find the hidden rule", 0xbe185d, "Odd"],
+  ["Memory Lights", "Classic chains · 12 signal missions", 0x4338ca, "Simon"],
+  ["Slide Puzzle", "Six destination maps per size", 0xb45309, "Slide"],
+  ["Mini Sudoku", "4×4 and 6×6 campaigns · cell clues", 0x1e40af, "Sudoku"],
+  ["Code the Robot", "18 routes · collect beacons in order", 0x0d9488, "Robot"],
 ];
 
 const BOARD: Entry[] = [
-  ["Checkers ⚫", "Jump to capture · crown a king", 0x15803d, "Checkers"],
-  ["Chess ♟️", "3D board · checkmate the king", 0xb45309, "Chess"],
-  ["Ludo 🎲", "Roll the dice · race tokens home", 0xb91c1c, "Ludo"],
-  ["Snakes & Ladders 🐍", "Climb ladders · dodge snakes", 0x0f766e, "Snakes"],
+  ["Checkers", "Jump to capture · crown a king", 0x15803d, "Checkers"],
+  ["Chess", "3D board · checkmate the king", 0xb45309, "Chess"],
+  ["Ludo", "Roll the dice · race tokens home", 0xb91c1c, "Ludo"],
+  ["Snakes & Ladders", "Climb ladders · dodge snakes", 0x0f766e, "Snakes"],
+  ["Babytula", "Guide the hatchlings home", 0x20665d, "Babytula"],
 ];
 
 const ARENA: Entry[] = [
@@ -69,13 +70,14 @@ const TABS: { name: string; note: string; games: Entry[] }[] = [
   { name: "🎮 Arcade", note: "", games: ARCADE },
   { name: "🧠 Learn", note: "Learning games for ages 7–10 · pick Easy or Challenge", games: LEARN },
   { name: "🧩 Puzzles", note: "Brain puzzles for ages 7–10 · pick Easy or Challenge", games: PUZZLES },
-  { name: "🎲 Board Games", note: "Classic board games · vs the computer or 2 players on one iPad", games: BOARD },
+  { name: "🎲 Board Games", note: "Classic boards and rescue adventures · solo or shared play", games: BOARD },
   { name: "🏆 3D Arena", note: "Flight, racing, puzzles and local multiplayer", games: ARENA },
 ];
 
+const COVERS = ["covers/arcade", "covers/learn", "covers/puzzles", "covers/board", "arena/covers"];
 const launchParams = new URLSearchParams(window.location.search);
 const linkedGame = launchParams.get("play")?.toLowerCase();
-let initialGame = [...ARENA, ...PUZZLES, ...LEARN].find(([, , , key]) => key.toLowerCase() === linkedGame)?.[3];
+let initialGame = TABS.flatMap(tab => tab.games).find(([, , , key]) => key.toLowerCase() === linkedGame)?.[3];
 const initialTab = initialGame ? TABS.findIndex(tab => tab.games.some(entry => entry[3] === initialGame))
   : ["arcade", "learn", "puzzles", "board", "arena"].indexOf(launchParams.get("tab") ?? "");
 let learnPage = LEARN.findIndex(entry => entry[3] === initialGame) >= 9 ? 1 : 0;
@@ -91,9 +93,11 @@ export class MenuScene extends Phaser.Scene {
   }
 
   preload(): void {
-    if (!this.textures.exists("arena-covers")) {
-      this.load.spritesheet("arena-covers", `${import.meta.env.BASE_URL}arena/covers.webp`, { frameWidth: 584, frameHeight: 196 });
-    }
+    COVERS.forEach((path, tab) => {
+      const name = tab === 4 ? "arena-covers" : path;
+      if (!this.textures.exists(name)) this.load.spritesheet(name, `${import.meta.env.BASE_URL}${path}.webp`, { frameWidth: 584, frameHeight: 196 });
+    });
+    if (!this.textures.exists("arcade-logo")) this.load.image("arcade-logo", `${import.meta.env.BASE_URL}brand/arcade-touch.png`);
   }
 
   create(): void {
@@ -103,8 +107,9 @@ export class MenuScene extends Phaser.Scene {
     this.content = [];
     this.tabs = [];
 
+    if (this.textures.exists("arcade-logo")) this.add.image(318, 45, "arcade-logo").setDisplaySize(56, 56);
     this.add
-      .text(GAME_WIDTH / 2, 46, "Yusaf Arcade", { fontFamily: FONT, fontSize: "46px", color: "#ffffff", fontStyle: "800" })
+      .text(GAME_WIDTH / 2 + 25, 46, "Yusaf Arcade", { fontFamily: FONT, fontSize: "46px", color: "#ffffff", fontStyle: "800" })
       .setOrigin(0.5)
       .setShadow(0, 3, "rgba(20,10,60,0.45)", 6, false, true);
 
@@ -164,16 +169,17 @@ export class MenuScene extends Phaser.Scene {
       const inRow = Math.min(3, visible.length - rowStart);
       const x = GAME_WIDTH / 2 + ((i % 3) - (inRow - 1) / 2) * 310;
       const y = learning ? 198 + Math.floor(i / 3) * 106 : 214 + Math.floor(i / 3) * 112;
-      if (games === ARENA && this.textures.exists("arena-covers")) {
-        this.makeArenaCard(x, y, i, title, sub, key);
+      const atlas = games === ARENA ? "arena-covers" : COVERS[tab];
+      if (this.textures.exists(atlas)) {
+        this.makeCoverCard(x, y, atlas, i + (learning ? learnPage * 9 : 0), title, sub, key);
       } else {
         this.makePlayButton(x, y, title, sub, color, () => this.scene.start(key));
       }
     });
   }
 
-  private makeArenaCard(x: number, y: number, frame: number, title: string, subtitle: string, key: string): void {
-    const cover = this.add.image(0, 0, "arena-covers", frame).setDisplaySize(292, 98);
+  private makeCoverCard(x: number, y: number, atlas: string, frame: number, title: string, subtitle: string, key: string): void {
+    const cover = this.add.image(0, 0, atlas, frame).setDisplaySize(292, 98);
     const name = this.add.text(-131, 0, title, { fontFamily: FONT, fontSize: "22px", fontStyle: "800", color: "#fff" });
     const detail = this.add.text(-130, 27, subtitle, { fontFamily: FONT, fontSize: "14px", fontStyle: "600", color: "#e8f0f8" });
     const hit = this.add.rectangle(0, 0, 292, 98, 0, 0.001).setInteractive({ useHandCursor: true });
