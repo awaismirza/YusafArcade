@@ -1,19 +1,48 @@
-.moon-express .ar-card{color:#f5f2ec;border:1px solid #a08b86;background:linear-gradient(145deg,#2b3449f5,#1a2234f5);max-width:min(435px,92vw)}
+/* Moonbound Express: everything is scoped to the game's root class. */
+.moon-express .ar-card{color:#f5f2ec;border:1px solid #a08b86;background:linear-gradient(145deg,#2b3449f5,#1a2234f5);max-width:min(860px,96vw)}
 .moon-express .ar-card h2{color:#ffce93}
-.moon-express .ar-scrim{background:rgba(8,12,26,.4)}
+.moon-express .ar-scrim{background:rgba(8,12,26,.5)}
 .moon-express .ar-exit{background:#1b263eda}
-.moon-readout{position:absolute;right:max(12px,env(safe-area-inset-right));top:max(8px,env(safe-area-inset-top));pointer-events:none;text-align:right;color:#edf1ff}
+.moon-express .ar-btn{flex:1 1 210px;max-width:268px;text-align:left}
+.moon-express .ar-btn small{line-height:1.4;font-weight:700}
+.moon-stars{color:#ffd45e;letter-spacing:.08em;text-shadow:0 1px 3px #0006}
+.moon-stars i,.moon-dots i{font-style:normal;opacity:.28}
+.moon-dots{letter-spacing:.06em;font-size:.82em}
+.ar-card p>.moon-stars{display:block;font-size:clamp(38px,9vmin,64px);line-height:1.1;animation:moon-pop .5s cubic-bezier(.2,1.6,.4,1) both}
+.moon-stats{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin:8px 0}
+.moon-stats>span{min-width:76px;padding:7px 10px;border-radius:12px;background:#ffffff14;border:1px solid #ffffff24;font-size:.78em;text-transform:uppercase;letter-spacing:.06em;color:#c4cadd}
+.moon-stats b{display:block;font-size:1.55em;letter-spacing:0;color:#fff;font-variant-numeric:tabular-nums}
+.moon-note{display:block;font-size:.95em}
+@keyframes moon-pop{from{transform:scale(.4);opacity:0}to{transform:none;opacity:1}}
+
+.moon-readout{position:absolute;right:max(12px,env(safe-area-inset-right));top:max(8px,env(safe-area-inset-top));pointer-events:none;text-align:right;color:#edf1ff;z-index:20}
 .moon-contract{font-weight:800;font-size:clamp(12px,2vmin,16px);padding-right:5px;text-shadow:0 1px 5px #000}
-.moon-instruments{display:flex;margin-top:3px;background:#182035ed;border:1px solid #8594ac7d;border-radius:12px;overflow:hidden;text-align:left}
-.moon-instruments div{min-width:clamp(52px,8vw,82px);padding:4px 9px;border-right:1px solid #8292aa50}
-.moon-instruments div:last-child{border:0}
+.moon-instruments{display:flex;margin-top:3px;background:#182035ed;border:1px solid #8594ac7d;border-radius:14px;overflow:hidden;text-align:left;box-shadow:0 6px 18px #0005,inset 0 1px 0 #ffffff22;
+  backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+.moon-instruments>div{min-width:clamp(50px,7.6vw,80px);padding:4px 9px 6px;border-right:1px solid #8292aa50}
+.moon-instruments>div:last-child{border:0}
 .moon-instruments small,.moon-instruments b{display:block}
 .moon-instruments small{text-transform:uppercase;letter-spacing:.08em;font-size:10px;color:#c4cadd;font-weight:800}
-.moon-instruments b{font-size:clamp(14px,2.8vmin,21px);color:#a4f1da;line-height:1.15;font-variant-numeric:tabular-nums}
+.moon-instruments b{font-size:clamp(14px,2.8vmin,21px);color:#edf1ff;line-height:1.15;font-variant-numeric:tabular-nums;white-space:nowrap}
+.moon-instruments .ok{color:#a4f1da}
 .moon-instruments .warn{color:#ffab85}
-.moon-dock{position:absolute;left:max(14px,env(safe-area-inset-left));bottom:max(12px,env(safe-area-inset-bottom));width:calc(clamp(52px,13.94vmin,105px) + clamp(52px,13.94vmin,105px) + clamp(64px,17vmin,128px) + 18px);height:clamp(68px,17vmin,128px)}
-.moon-dock .moon-lift{margin-left:calc(clamp(64px,17vmin,128px) / -2);font-size:clamp(14px,2.5vmin,21px)!important}
-.moon-status{position:absolute;right:max(14px,env(safe-area-inset-right));bottom:max(12px,env(safe-area-inset-bottom));font-weight:800;font-size:clamp(12px,2.4vmin,17px);background:#1a263de6;border-radius:16px;padding:6px 12px;pointer-events:none}
-.moon-status:empty{display:none}
+.moon-bar{display:block;height:5px;margin-top:3px;border-radius:3px;background:#ffffff22;overflow:hidden}
+.moon-bar i{display:block;height:100%;border-radius:3px;background:linear-gradient(90deg,#ffb350,#a4f1da)}
+.warn .moon-bar i{background:#ff7a5c}
 
-.moon-dock .ar-pad{box-sizing:border-box}
+.moon-express .moon-lift{font-size:clamp(15px,3vmin,24px)!important;letter-spacing:.04em}
+.moon-express .ar-pad{box-sizing:border-box}
+.moon-status{position:absolute;left:50%;transform:translateX(-50%);bottom:max(14px,env(safe-area-inset-bottom));z-index:20;box-sizing:border-box;text-align:center;
+  max-width:calc(100vw - 2*(var(--pads,0px) + 20px));font-weight:800;font-size:clamp(12px,2.4vmin,17px);background:#1a263de6;border:1px solid #8594ac60;border-radius:16px;padding:7px 14px;pointer-events:none;
+  backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+.moon-status:empty{display:none}
+.moon-storm{position:absolute;inset:0;pointer-events:none;opacity:0;transition:opacity .6s;background:linear-gradient(180deg,#d98c4e2e,#d98c4e12 55%,#d98c4e30)}
+/* Phones in landscape: slimmer gauges and a one-line status, so the lander and the pad stay in view. */
+@media (max-height:480px){
+.moon-contract{font-size:11px}
+.moon-instruments>div{min-width:40px;padding:2px 7px 4px}
+.moon-instruments small{font-size:8px}
+.moon-instruments b{font-size:14px}
+.moon-bar{height:3px;margin-top:1px}
+.moon-status{padding:4px 11px;font-size:11.5px;bottom:max(5px,env(safe-area-inset-bottom));white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+}

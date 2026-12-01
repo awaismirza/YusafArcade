@@ -1,10 +1,11 @@
 /**
  * Tank Commander 3D view: a toy-army diorama on a wooden desk, toy tanks with turrets and rolling treads, and the
- * effects (muzzle flash, smoke, shell trails, ricochet sparks, explosions, scorch marks, track marks, wreck crosses).
+ * effects (muzzle flash, smoke, shell trails, ricochet sparks, explosions with shockwave rings, scorch marks, track
+ * marks, wreck crosses). Sandbags, barrels, ice, mud, the base, the supply truck and its exit flag are drawn here too.
  */
 import * as THREE from "three";
 import { mat, shadowed } from "../kit/three";
-import { BLOCK, CRATE, HOLE, KINDS, Pt, Tank, TankEvent, World } from "./sim";
+import { BARREL, BLOCK, CRATE, HOLE, ICE, KINDS, MUD, Pt, SANDBAG, Tank, TankEvent, World } from "./sim";
 
 function tex(w: number, h: number, draw: (g: CanvasRenderingContext2D) => void, repeat = false): THREE.CanvasTexture {
   const c = document.createElement("canvas");
@@ -25,14 +26,17 @@ const noise = (g: CanvasRenderingContext2D, w: number, h: number, n: number, rgb
 };
 
 type Particle = { m: THREE.Mesh; mat: THREE.MeshBasicMaterial; v: THREE.Vector3; life: number; max: number; s0: number; s1: number; grav: number; fade: boolean; active: boolean };
-type TankMesh = { root: THREE.Group; hull: THREE.Group; turret: THREE.Group; treads: THREE.CanvasTexture[]; ring: THREE.Mesh; shield: THREE.Mesh; lastMark: number; lastPuff: number; dead: boolean };
+type TankMesh = { root: THREE.Group; hull: THREE.Group; turret: THREE.Group; treads: THREE.CanvasTexture[]; ring: THREE.Mesh; shield: THREE.Mesh; bar: THREE.Mesh | null; size: number; punch: number; grow: number; lastMark: number; lastPuff: number; dead: boolean };
 
 export class TankView {
   readonly group = new THREE.Group();
   shake = 0;
   private cols: number;
   private rows: number;
-  private crates = new Map<number, THREE.Mesh>();
+  private crates = new Map<number, THREE.Object3D>();
+  private rings: THREE.Mesh[] = [];
+  private ringNext = 0;
+  private flag: THREE.Object3D | null = null;
   private tanks: TankMesh[] = [];
   private shells = new Map<number, THREE.Mesh>();
   private mines: THREE.Group[] = [];
@@ -53,6 +57,8 @@ export class TankView {
     dot: new THREE.SphereGeometry(0.05, 6, 4),
   };
   private texs: Record<string, THREE.Texture>;
+  /** Tanks built after the first frame are reinforcements: they grow in. */
+  private started = false;
   private shellMat = mat(0x111827, { roughness: 0.25, metalness: 0.4 });
   private laserMat = mat(0xf43f5e, { emissive: 0xf43f5e, emissiveIntensity: 2 });
 
@@ -85,7 +91,42 @@ export class TankView {
       this.group.add(dots);
       this.aimDots.push(dots);
     }
+    // shockwave rings
+    const ringGeo = new THREE.RingGeometry(0.8, 1, 40);
+    for (let i = 0; i < 5; i++) {
+      const r = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: 0xfff7d6, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide }));
+      r.rotation.x = -Math.PI / 2;
+      r.visible = false;
+      r.userData = { t: 1, size: 1 };
+      this.group.add(r);
+      this.rings.push(r);
+    }
+    if (w.exit) {
+      const flag = new THREE.Group();
+      const pad = new THREE.Mesh(new THREE.RingGeometry(0.34, 0.48, 32), new THREE.MeshBasicMaterial({ color: 0x22c55e, transparent: true, opacity: 0.9, side: THREE.DoubleSide }));
+      pad.rotation.x = -Math.PI / 2;
+      pad.position.y = 0.02;
+      pad.name = "pad";
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.2, 8), mat(0xe5e7eb));
+      pole.position.y = 0.6;
+      const cloth = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.3, 0.03), mat(0x22c55e, { emissive: 0x15803d, emissiveIntensity: 0.6 }));
+      cloth.position.set(0.27, 1.02, 0);
+      flag.add(pad, pole, cloth);
+      flag.position.copy(this.pos(w.exit.x, w.exit.y));
+      this.group.add(shadowed(flag, true, false));
+      this.flag = flag;
+    }
     w.tanks.forEach((t) => this.tanks.push(this.buildTank(t)));
+  }
+
+  /** A flat ring that races outward from a blast. */
+  private shockwave(x: number, y: number, size: number, color = 0xfff7d6): void {
+    const r = this.rings[this.ringNext];
+    this.ringNext = (this.ringNext + 1) % this.rings.length;
+    r.position.copy(this.pos(x, y, 0.05));
+    r.userData = { t: 0, size };
+    (r.material as THREE.MeshBasicMaterial).color.setHex(color);
+    r.visible = true;
   }
 
   /** World (tile) coordinates to scene coordinates. */
@@ -223,6 +264,30 @@ export class TankView {
     const crateGeo = new THREE.BoxGeometry(0.9, 0.62, 0.9);
     const crateMat = new THREE.MeshStandardMaterial({ map: this.texs.cork, roughness: 0.9 });
     const holeMat = new THREE.MeshBasicMaterial({ map: this.texs.hole });
+    const bagGeo = new THREE.CapsuleGeometry(0.2, 0.46, 3, 8);
+    bagGeo.rotateZ(Math.PI / 2);
+    const bagMat = mat(0xb9a16b, { roughness: 1 });
+    const barrelGeo = new THREE.CylinderGeometry(0.32, 0.32, 0.7, 16);
+    const barrelMat = mat(0xdc2626, { roughness: 0.4, metalness: 0.3 });
+    const bandGeo = new THREE.CylinderGeometry(0.335, 0.335, 0.1, 16);
+    const bandMat = mat(0xfacc15, { roughness: 0.4 });
+    const patch = (tile: number, color: number, rough: number, opacity: number): void => {
+      const cells: number[] = [];
+      for (let i = 0; i < w.grid.length; i++) if (w.grid[i] === tile) cells.push(i);
+      if (!cells.length) return;
+      const geo = new THREE.PlaneGeometry(1, 1);
+      geo.rotateX(-Math.PI / 2);
+      const inst = new THREE.InstancedMesh(geo, new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: tile === ICE ? 0.25 : 0, transparent: true, opacity }), cells.length);
+      const m4 = new THREE.Matrix4();
+      cells.forEach((i, k) => {
+        const p = this.pos((i % this.cols) + 0.5, Math.floor(i / this.cols) + 0.5, 0.005);
+        inst.setMatrixAt(k, m4.makeTranslation(p.x, p.y, p.z));
+      });
+      inst.receiveShadow = true;
+      this.group.add(inst);
+    };
+    patch(ICE, 0xbfe9ff, 0.12, 0.92);
+    patch(MUD, 0x6b4a2b, 1, 0.9);
     for (let i = 0; i < w.grid.length; i++) {
       const tx = i % this.cols;
       const ty = Math.floor(i / this.cols);
@@ -232,6 +297,28 @@ export class TankView {
         m.rotation.y = (Math.random() - 0.5) * 0.1;
         this.group.add(shadowed(m));
         this.crates.set(i, m);
+      } else if (w.grid[i] === SANDBAG) {
+        const g = new THREE.Group();
+        for (const [bx, by, bz, rot] of [[0, 0.17, -0.2, 0], [0, 0.17, 0.2, 0], [0, 0.5, 0, 0.12]]) {
+          const b = new THREE.Mesh(bagGeo, bagMat);
+          b.position.set(bx, by, bz);
+          b.rotation.y = rot;
+          g.add(b);
+        }
+        g.position.copy(this.pos(tx + 0.5, ty + 0.5, 0));
+        g.rotation.y = tx % 2 ? 0 : Math.PI / 2;
+        this.group.add(shadowed(g));
+        this.crates.set(i, g);
+      } else if (w.grid[i] === BARREL) {
+        const g = new THREE.Group();
+        const body = new THREE.Mesh(barrelGeo, barrelMat);
+        body.position.y = 0.35;
+        const band = new THREE.Mesh(bandGeo, bandMat);
+        band.position.y = 0.42;
+        g.add(body, band);
+        g.position.copy(this.pos(tx + 0.5, ty + 0.5, 0));
+        this.group.add(shadowed(g));
+        this.crates.set(i, g);
       } else if (w.grid[i] === HOLE) {
         const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), holeMat);
         m.rotation.x = -Math.PI / 2;
@@ -297,6 +384,37 @@ export class TankView {
     const turret = new THREE.Group();
     const body = mat(t.color, { roughness: 0.45, metalness: 0.1 });
     const dark = mat(new THREE.Color(t.color).multiplyScalar(0.6).getHex(), { roughness: 0.5 });
+    if (t.kind === "base" || t.kind === "truck") {
+      // Friendly things to protect: a little bunker with a flag, or a box truck.
+      if (t.kind === "base") {
+        const hut = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.58, 0.5, 8), body);
+        hut.position.y = 0.25;
+        const roof = new THREE.Mesh(new THREE.ConeGeometry(0.6, 0.35, 8), dark);
+        roof.position.y = 0.67;
+        const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.7, 6), mat(0xe5e7eb));
+        pole.position.y = 1.15;
+        const cloth = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.2, 0.02), mat(0xfacc15, { emissive: 0xca8a04, emissiveIntensity: 0.5 }));
+        cloth.position.set(0.19, 1.38, 0);
+        hull.add(hut, roof, pole, cloth);
+      } else {
+        const cab = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.36, 0.5), dark);
+        cab.position.set(0.3, 0.34, 0);
+        const box = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.46, 0.56), mat(0xf1f5f9, { roughness: 0.6 }));
+        box.position.set(-0.16, 0.42, 0);
+        const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.12, 0.58), body);
+        stripe.position.set(-0.16, 0.42, 0);
+        hull.add(cab, box, stripe);
+        for (const wx of [-0.3, 0.28]) for (const side of [-1, 1]) {
+          const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.08, 12), mat(0x1f2937));
+          wheel.rotation.x = Math.PI / 2;
+          wheel.position.set(wx, 0.12, side * 0.28);
+          hull.add(wheel);
+        }
+      }
+      root.add(hull, turret);
+      root.scale.setScalar(s * 1.12);
+      return this.finishTank(t, root, hull, turret, []);
+    }
     // hull: a chunky base with sloped front and back
     const shape = new THREE.Shape();
     shape.moveTo(-0.42, -0.26);
@@ -345,7 +463,20 @@ export class TankView {
     muzzle.rotation.z = -Math.PI / 2;
     muzzle.position.set(0.64, 0.64, 0);
     turret.add(dome, cap, hatch, barrel, muzzle);
-    if (t.kind === "boss") {
+    if (k.hp >= 3 && t.kind !== "boss" && t.kind !== "warlord") {
+      // armour plates on a Heavy
+      for (const side of [-1, 1]) {
+        const plate = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.2, 0.05), dark);
+        plate.position.set(0, 0.3, side * 0.44);
+        hull.add(plate);
+      }
+    }
+    if (t.kind === "turret") {
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.5, 0.3, 8), mat(0x57534e, { roughness: 0.8 }));
+      post.position.y = 0.15;
+      hull.add(post);
+    }
+    if (t.kind === "boss" || t.kind === "warlord") {
       const crown = new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.035, 8, 16), mat(0xfacc15, { metalness: 0.7, roughness: 0.25 }));
       crown.rotation.x = Math.PI / 2;
       crown.position.y = 0.86;
@@ -353,8 +484,14 @@ export class TankView {
     }
     root.add(hull, turret);
     root.scale.setScalar(s * 1.12);
-    // a coloured ring under players so each child can find their tank
-    const ring = new THREE.Mesh(new THREE.RingGeometry(0.5, 0.6, 32), new THREE.MeshBasicMaterial({ color: t.color, transparent: true, opacity: t.human >= 0 || (t.kind === "player" && t.human < 0) ? 0.85 : 0 }));
+    return this.finishTank(t, root, hull, turret, treads);
+  }
+
+  /** The parts every unit shares: the ring under players and friends, the shield bubble and a health bar for the tough ones. */
+  private finishTank(t: Tank, root: THREE.Group, hull: THREE.Group, turret: THREE.Group, treads: THREE.CanvasTexture[]): TankMesh {
+    const k = KINDS[t.kind];
+    const friend = t.kind === "base" || t.kind === "truck";
+    const ring = new THREE.Mesh(new THREE.RingGeometry(0.5, 0.6, 32), new THREE.MeshBasicMaterial({ color: friend ? 0x22c55e : t.color, transparent: true, opacity: t.human >= 0 || friend || (t.kind === "player" && t.human < 0) ? 0.85 : 0 }));
     ring.rotation.x = -Math.PI / 2;
     ring.position.y = 0.02;
     root.add(ring);
@@ -362,8 +499,18 @@ export class TankView {
     shield.position.y = 0.4;
     shield.visible = false;
     root.add(shield);
-    this.group.add(shadowed(root, true, false));
-    return { root, hull, turret, treads, ring, shield, lastMark: 0, lastPuff: 0, dead: false };
+    shadowed(root, true, false);
+    let bar: THREE.Mesh | null = null;
+    if (k.hp > 1) {
+      const geo = new THREE.PlaneGeometry(0.9, 0.12);
+      geo.translate(0.45, 0, 0);
+      geo.rotateX(-Math.PI / 2);
+      bar = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: friend ? 0x4ade80 : 0xf87171, depthTest: false, transparent: true }));
+      bar.renderOrder = 9;
+      this.group.add(bar);
+    }
+    this.group.add(root);
+    return { root, hull, turret, treads, ring, shield, bar, size: root.scale.x, punch: 0, grow: this.started ? 0 : 1, lastMark: 0, lastPuff: 0, dead: false };
   }
 
   // ------------------------------------------------------------------ particles
@@ -414,7 +561,8 @@ export class TankView {
       this.emit(at, { color: 0x57534e, v: new THREE.Vector3(Math.cos(a) * 0.8, 1 + Math.random(), Math.sin(a) * 0.8), life: 1.3, s0: 1.5, s1: 4, opacity: 0.55 });
     }
     this.decal(x, y, this.texs.scorch, 1.3 * big);
-    this.shake = Math.min(0.5, this.shake + 0.22 * big);
+    this.shockwave(x, y, 2.6 * big);
+    this.shake = Math.min(0.7, this.shake + 0.24 * big);
   }
 
   /** Turns simulation events into effects. */
@@ -426,7 +574,10 @@ export class TankView {
           this.emit(at, { color: 0xfde68a, life: 0.09, s0: 1.4, s1: 2.6, opacity: 1 });
           for (let i = 0; i < 3; i++) this.emit(at, { color: 0xd6d3d1, v: new THREE.Vector3(Math.cos(e.angle) * 0.8 + (Math.random() - 0.5), 0.6, Math.sin(e.angle) * 0.8 + (Math.random() - 0.5)), life: 0.6, s0: 0.8, s1: 2.2, opacity: 0.6 });
           const tm = this.tanks[e.tank];
-          if (tm) tm.turret.position.x = -0.06; // recoil, springs back in sync()
+          if (tm) {
+            tm.turret.position.x = -0.09; // barrel recoil, springs back in sync()
+            tm.punch = Math.max(tm.punch, 0.5);
+          }
           break;
         }
         case "bounce":
@@ -447,14 +598,25 @@ export class TankView {
             this.group.remove(m);
             this.crates.delete(i);
           }
-          for (let k = 0; k < 8; k++) this.emit(this.pos(e.tx + 0.5, e.ty + 0.5, 0.3), { color: 0xc08a52, geo: this.geo.debris, v: new THREE.Vector3((Math.random() - 0.5) * 5, 2 + Math.random() * 3, (Math.random() - 0.5) * 5), life: 0.8, s0: 1.3, s1: 0.7, grav: 12, opacity: 1 });
+          const chip = e.tile === SANDBAG ? 0xd6c08a : e.tile === BARREL ? 0xdc2626 : 0xc08a52;
+          for (let k = 0; k < 8; k++) this.emit(this.pos(e.tx + 0.5, e.ty + 0.5, 0.3), { color: chip, geo: this.geo.debris, v: new THREE.Vector3((Math.random() - 0.5) * 5, 2 + Math.random() * 3, (Math.random() - 0.5) * 5), life: 0.8, s0: 1.3, s1: 0.7, grav: 12, opacity: 1 });
           break;
         }
-        case "hit":
+        case "hit": {
           this.emit(this.pos(e.x, e.y, 0.5), { color: 0xfde68a, life: 0.15, s0: 2, s1: 3.5, opacity: 1 });
+          for (let i = 0; i < 6; i++) this.emit(this.pos(e.x, e.y, 0.5), { color: 0xfbbf24, geo: this.geo.spark, v: new THREE.Vector3((Math.random() - 0.5) * 5, 1 + Math.random() * 3, (Math.random() - 0.5) * 5), life: 0.35, s0: 1.4, s1: 0.3, grav: 8, opacity: 1 });
+          const tm = this.tanks[e.tank];
+          if (tm) tm.punch = 1;
+          this.shake = Math.min(0.7, this.shake + 0.1);
+          break;
+        }
+        case "spawn":
+          this.shockwave(e.x, e.y, 1.6, 0xf87171);
+          for (let i = 0; i < 8; i++) this.emit(this.pos(e.x, e.y, 0.2), { color: 0xd6d3d1, v: new THREE.Vector3((Math.random() - 0.5) * 2, 1 + Math.random(), (Math.random() - 0.5) * 2), life: 0.7, s0: 1, s1: 2.5, opacity: 0.5 });
           break;
         case "shieldPop":
           this.emit(this.pos(e.x, e.y, 0.4), { color: 0x67e8f9, life: 0.4, s0: 4, s1: 7, opacity: 0.6 });
+          this.shockwave(e.x, e.y, 1.4, 0x67e8f9);
           break;
         case "tankDead": {
           this.explosion(e.x, e.y, 1);
@@ -466,6 +628,7 @@ export class TankView {
             this.emit(this.pos(e.x, e.y, 0.7), { color: w.tanks[e.tank].color, geo: this.geo.debris, v: new THREE.Vector3(0, 6, 0), life: 0.9, s0: 3, s1: 2, grav: 14, opacity: 1 });
             tm.turret.visible = false;
             tm.ring.visible = false;
+            if (tm.bar) tm.bar.visible = false;
             tm.hull.traverse((o) => {
               const mm = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | THREE.MeshStandardMaterial[] | undefined;
               for (const q of Array.isArray(mm) ? mm : mm ? [mm] : []) if ("color" in q) q.color.multiplyScalar(0.25);
@@ -519,12 +682,25 @@ export class TankView {
       tm.turret.rotation.y = -(t.turret - t.body);
       tm.turret.position.x += (0 - tm.turret.position.x) * Math.min(1, dt * 12);
       if (!t.alive) return;
+      // squash and stretch: a punch when firing or hit, and reinforcements grow in
+      tm.punch = Math.max(0, tm.punch - dt * 5);
+      tm.grow = Math.min(1, tm.grow + dt * 3);
+      const pop = Math.sin(tm.punch * Math.PI) * 0.16;
+      tm.root.scale.set(tm.size * tm.grow * (1 + pop), tm.size * tm.grow * (1 - pop * 0.8), tm.size * tm.grow * (1 + pop));
+      // lean back under a shove
+      tm.hull.rotation.z = Math.max(-0.25, Math.min(0.25, (Math.cos(t.body) * t.kx + Math.sin(t.body) * t.ky) * -0.07));
+      if (tm.bar) {
+        const p = this.pos(t.x - 0.45, t.y - KINDS[t.kind].radius - 0.35, 1.25);
+        tm.bar.position.copy(p);
+        tm.bar.scale.x = Math.max(0.001, t.hp / KINDS[t.kind].hp);
+      }
       tm.shield.visible = t.shield > 0;
       if (tm.shield.visible) (tm.shield.material as THREE.MeshBasicMaterial).opacity = 0.2 + Math.sin(time * 8) * 0.08;
       const ringMat = tm.ring.material as THREE.MeshBasicMaterial;
       if (ringMat.opacity > 0) ringMat.opacity = 0.65 + Math.sin(time * 4) * 0.2;
       tm.treads.forEach((tt) => (tt.offset.y = -t.odo * 1.5));
       tm.root.position.y = t.moving ? Math.abs(Math.sin(t.odo * 9)) * 0.025 : 0;
+      if (t.kind === "base" || t.kind === "truck") return;
       if (t.moving && t.odo - tm.lastMark > 0.22) {
         tm.lastMark = t.odo;
         for (const side of [-0.31, 0.31]) {
@@ -545,6 +721,20 @@ export class TankView {
         this.emit(back, { color: 0xa8a29e, v: new THREE.Vector3(0, 0.5, 0), life: 0.7, s0: 0.5, s1: 1.6, opacity: 0.35 });
       }
     });
+    this.started = true;
+    for (const r of this.rings) {
+      if (!r.visible) continue;
+      const u = (r.userData.t += dt / 0.45) as number;
+      if (u >= 1) {
+        r.visible = false;
+        continue;
+      }
+      r.scale.setScalar(0.2 + (1 - (1 - u) * (1 - u)) * (r.userData.size as number));
+      (r.material as THREE.MeshBasicMaterial).opacity = 0.75 * (1 - u);
+    }
+    if (this.flag) {
+      this.flag.getObjectByName("pad")!.scale.setScalar(1 + Math.sin(time * 4) * 0.12);
+    }
     // fade track marks by shrinking them
     let dirty = false;
     const m4 = new THREE.Matrix4();

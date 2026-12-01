@@ -5,7 +5,7 @@
  * team-mate. Pure: no three.js, no DOM.
  */
 import { angleDiff, Rng } from "../kit/math";
-import { BLOCK, FLOOR, Kind, KINDS, Pt, SHELL_R, Tank, traceShot, World } from "./sim";
+import { BLOCK, drivable, Kind, KINDS, Pt, SHELL_R, Tank, traceShot, World } from "./sim";
 
 export type AiMem = { think: number; aim: number | null; goal: Pt | null; goalTimer: number; dodge: Pt | null; dodgeT: number; burst: number };
 export const newAiMem = (): AiMem => ({ think: 0, aim: null, goal: null, goalTimer: 0, dodge: null, dodgeT: 0, burst: 0 });
@@ -22,7 +22,16 @@ const HABITS: Record<Kind, Habit> = {
   bouncer: { think: 0.3, samples: 40, wobble: 0.015, band: [0, 0], mineRate: 0, burst: 1 },
   hunter: { think: 0.2, samples: 30, wobble: 0.02, band: [2, 6], mineRate: 0.25, burst: 2 },
   boss: { think: 0.2, samples: 36, wobble: 0.02, band: [3, 7], mineRate: 0.2, burst: 3 },
+  dasher: { think: 0.35, samples: 4, wobble: 0.08, band: [2, 5], mineRate: 0, burst: 1 },
+  heavy: { think: 0.4, samples: 6, wobble: 0.03, band: [3, 8], mineRate: 0, burst: 1 },
+  turret: { think: 0.25, samples: 16, wobble: 0.02, band: [0, 0], mineRate: 0, burst: 2 },
+  warlord: { think: 0.18, samples: 40, wobble: 0.015, band: [3, 7], mineRate: 0.3, burst: 2 },
+  base: { think: 9, samples: 0, wobble: 0, band: [0, 0], mineRate: 0, burst: 1 },
+  truck: { think: 9, samples: 0, wobble: 0, band: [0, 0], mineRate: 0, burst: 1 },
 };
+/** Per `World.aiLevel` (green, regular, veteran): thinking time and aim wobble multipliers. */
+const LEVEL_THINK = [1.2, 1, 0.7];
+const LEVEL_WOBBLE = [1.5, 1, 0.6];
 
 const opponents = (w: World, t: Tank): Tank[] => w.tanks.filter((o) => o.alive && o.team !== t.team);
 
@@ -56,7 +65,7 @@ function route(w: World, t: Tank, score: (tx: number, ty: number, steps: number)
       const ny = cy + dy;
       if (nx < 0 || ny < 0 || nx >= w.cols || ny >= w.rows) continue;
       const n = ny * w.cols + nx;
-      if (prev[n] !== -2 || w.grid[n] !== FLOOR) continue;
+      if (prev[n] !== -2 || !drivable(w.grid[n])) continue;
       prev[n] = c;
       dist[n] = dist[c] + 1;
       q.push(n);
@@ -104,20 +113,45 @@ export function aiThink(w: World, id: number, mem: AiMem, dt: number, rng: Rng):
   const k = KINDS[t.kind];
   const h = HABITS[t.kind];
   const cmd: AiCmd = { mx: 0, my: 0, aim: t.turret, fire: false, mine: false };
+  if (!t.alive) return cmd;
+  if (t.kind === "base") return cmd;
+  if (t.kind === "truck") {
+    // The supply truck just follows the road to its exit flag.
+    const exit = w.exit;
+    const next = exit ? route(w, t, (tx, ty) => Math.hypot(tx + 0.5 - exit.x, ty + 0.5 - exit.y)) : null;
+    const to = next ?? exit;
+    if (to) {
+      const l = Math.hypot(to.x - t.x, to.y - t.y) || 1;
+      cmd.mx = (to.x - t.x) / l;
+      cmd.my = (to.y - t.y) / l;
+    }
+    return cmd;
+  }
   const foes = opponents(w, t);
-  if (!t.alive || !foes.length) return cmd;
+  if (!foes.length) return cmd;
+  const lvl = t.team === 1 ? Math.max(0, Math.min(2, w.aiLevel)) : 1;
   const near = foes.reduce((a, b) => (Math.hypot(a.x - t.x, a.y - t.y) < Math.hypot(b.x - t.x, b.y - t.y) ? a : b));
 
   // ---- aiming: look for a shot every so often
   mem.think -= dt;
   if (mem.think <= 0) {
-    mem.think = h.think * (0.8 + rng() * 0.4);
+    mem.think = h.think * LEVEL_THINK[lvl] * (0.8 + rng() * 0.4);
     mem.aim = null;
     const tries: number[] = foes.map((f) => Math.atan2(f.y - t.y, f.x - t.x));
+    // Regulars and veterans lead a moving target: aim at its front edge, so the checked shot still lands.
+    if (lvl >= 1 && k.shellSpeed > 0) {
+      for (const f of foes) {
+        const d = Math.hypot(f.x - t.x, f.y - t.y) || 1;
+        const direct = Math.atan2(f.y - t.y, f.x - t.x);
+        const want = angleDiff(direct, Math.atan2(f.y + (f.vy * d) / k.shellSpeed - t.y, f.x + (f.vx * d) / k.shellSpeed - t.x));
+        const most = Math.atan((KINDS[f.kind].radius * 0.7) / d);
+        if (Math.hypot(f.vx, f.vy) > 0.3) tries.unshift(direct + Math.max(-most, Math.min(most, want)));
+      }
+    }
     for (let i = 0; i < h.samples; i++) tries.push(rng() * Math.PI * 2);
     for (const a of tries) {
       if (goodShot(w, t, a)) {
-        mem.aim = a + (rng() - 0.5) * h.wobble;
+        mem.aim = a + (rng() - 0.5) * h.wobble * LEVEL_WOBBLE[lvl];
         break;
       }
     }

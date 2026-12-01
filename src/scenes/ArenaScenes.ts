@@ -52,3 +52,8 @@ export const RelayScene = arenaScene("Relay", "Preparing the glider…", () => i
 export const TideScene = arenaScene("Tide", "Loading the harbour…", () => import("../arena/tide/app"));
 export const PrismScene = arenaScene("Prism", "Lighting the foundry…", () => import("../arena/prism/app"));
 export const MoonScene = arenaScene("Moon", "Loading lunar cargo…", () => import("../arena/moon/app"));
+export const MarbleScene = arenaScene("Marble", "Polishing the marble…", () => import("../arena/marble/app"));
+export const SpanScene = arenaScene("Span", "Unrolling blueprints…", () => import("../arena/span/app"));
+export const OrbitScene = arenaScene("Orbit", "Charting the orbits…", () => import("../arena/orbit/app"));
+export const SwingScene = arenaScene("Swing", "Coiling the rope…", () => import("../arena/swing/app"));
+export const GizmoScene = arenaScene("Gizmo", "Winding the gizmos…", () => import("../arena/gizmo/app"));

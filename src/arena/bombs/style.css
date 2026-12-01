@@ -1,0 +1,19 @@
+/* Bomb Blast: game-specific touches on top of the shared arena kit. Everything is scoped to .bombs-root. */
+.bombs-root .bb-dim{opacity:.28}
+.bombs-root .bb-pips{color:#fde68a;letter-spacing:.12em;font-size:.9em}
+.bombs-root .bb-medal{color:#facc15;letter-spacing:.08em}
+.bombs-root .ar-btn{min-width:min(210px,44vw)}
+.bombs-root .ar-btn small{font-weight:700;line-height:1.3}
+.bombs-root .bb-result{min-width:min(420px,90vw)}
+.bombs-root .bb-stars{font-size:clamp(40px,11vmin,84px);line-height:1;color:#facc15;letter-spacing:.08em;margin:2px 0 10px;text-shadow:0 4px 14px rgba(250,204,21,.35);animation:bb-pop .5s cubic-bezier(.2,1.6,.4,1) both}
+.bombs-root .bb-foot{flex-wrap:wrap;justify-content:center;max-width:min(52vw,640px)}
+.bombs-root .bb-hint{opacity:.72;font-size:clamp(11px,1.9vmin,15px);font-weight:700}
+.bombs-root .bb-danger{color:#fecaca;animation:bb-pulse .7s ease-in-out infinite}
+@keyframes bb-pop{from{transform:scale(.3);opacity:0}to{transform:scale(1);opacity:1}}
+@keyframes bb-pulse{50%{transform:scale(1.08);background:#7f1d1dd9}}
+@media (max-height:480px){
+  .bombs-root .ar-hud .ar-chip{padding:5px 10px;font-size:13px}
+}
+@media (prefers-reduced-motion:reduce){
+  .bombs-root .bb-stars,.bombs-root .bb-danger{animation:none}
+}

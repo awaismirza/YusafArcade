@@ -1,0 +1,47 @@
+/* Tidal Drift: everything is scoped to the game's root class. */
+.tidal-drift .ar-card{background:linear-gradient(150deg,#12414cf5,#0b2836f5);border:1px solid #7fb9b680;max-width:min(820px,96vw)}
+.tidal-drift .ar-card h2{color:#ffe2b0}
+.tidal-drift .ar-scrim{background:rgba(3,22,30,.5)}
+.tidal-drift .ar-exit{background:#0f2f3be6;border-color:#8fc7c380}
+.tidal-drift .ar-btn{flex:1 1 200px;max-width:260px;text-align:left}
+.tidal-drift .ar-btn small{line-height:1.45;font-weight:700}
+.td-stars{color:#ffd45e;letter-spacing:.08em;text-shadow:0 1px 3px #0006}
+.td-stars i,.td-dots i{font-style:normal;opacity:.28}
+.td-dots{letter-spacing:.06em;font-size:.82em}
+.ar-card p>.td-stars{display:block;font-size:clamp(38px,9vmin,64px);line-height:1.1;animation:td-pop .5s cubic-bezier(.2,1.6,.4,1) both}
+.td-stats{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin:8px 0}
+.td-stats>span{min-width:76px;padding:7px 10px;border-radius:12px;background:#ffffff14;border:1px solid #ffffff24;font-size:.78em;text-transform:uppercase;letter-spacing:.06em;color:#bfe0dc}
+.td-stats b{display:block;font-size:1.55em;letter-spacing:0;color:#fff;font-variant-numeric:tabular-nums}
+.td-note{display:block;font-size:.92em}
+@keyframes td-pop{from{transform:scale(.4);opacity:0}to{transform:none;opacity:1}}
+
+.td-panel{position:absolute;right:max(10px,env(safe-area-inset-right));top:max(10px,env(safe-area-inset-top));display:flex;z-index:20;pointer-events:none;
+  background:#0f2f3be6;border:1px solid #8fc7c370;border-radius:14px;overflow:hidden;box-shadow:0 6px 18px #0004,inset 0 1px 0 #ffffff26;
+  backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+.td-cell{min-width:clamp(50px,8vw,84px);padding:5px 10px 6px;border-right:1px solid #8fc7c33d}
+.td-cell:last-child{border:0}
+.td-cell small,.td-cell b{display:block}
+.td-cell small{text-transform:uppercase;letter-spacing:.09em;font-size:10px;font-weight:800;color:#a9d3cf}
+.td-cell b{font-size:clamp(15px,2.9vmin,22px);line-height:1.2;color:#eafff6;font-variant-numeric:tabular-nums;white-space:nowrap}
+.td-cell b.warn{color:#ffb08a}
+.td-cell b span{font-size:.72em}
+.td-arrow{display:inline-block;font-style:normal;margin-right:5px;color:#8ff0df;transition:transform .2s linear}
+.td-cell b.warn .td-arrow{color:#ffb08a}
+.td-bar{display:block;height:5px;margin-top:3px;border-radius:3px;background:#ffffff22;overflow:hidden}
+.td-bar i{display:block;height:100%;width:0;border-radius:3px;background:linear-gradient(90deg,#74e3c8,#ffd45e)}
+.td-cell b .td-bar+span,.td-cell b>span:first-child{font-size:1em}
+
+.td-strip{position:absolute;left:50%;bottom:max(12px,env(safe-area-inset-bottom));transform:translateX(-50%);z-index:20;pointer-events:none;box-sizing:border-box;
+  max-width:calc(100vw - 2*(var(--stick,0px) + 36px));text-align:center;
+  padding:8px 16px;border-radius:999px;background:#0f2f3be6;border:1px solid #8fc7c370;font-weight:800;font-size:clamp(13px,2.5vmin,18px);color:#eafff6;
+  backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+.td-strip.warn{background:#7a2b25ee;border-color:#ffb08a;color:#fff}
+.tidal-drift .ar-stick{background:rgba(255,255,255,.16);box-shadow:0 4px 14px #0003}
+/* Phones in landscape: a slimmer panel, so rafts near the top edge stay in view. */
+@media (max-height:480px){
+.td-cell{min-width:42px;padding:2px 8px 4px}
+.td-cell small{font-size:8px}
+.td-cell b{font-size:14px}
+.td-bar{height:3px;margin-top:1px}
+.td-strip{padding:5px 12px;font-size:12px;bottom:max(6px,env(safe-area-inset-bottom));white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+}

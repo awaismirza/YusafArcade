@@ -101,13 +101,16 @@ function landscape(group: THREE.Group, depth: number, rows: number, baseColor: n
   group.add(new THREE.Mesh(geo, mat(0xffffff, { vertexColors: true, flatShading: true, side: THREE.DoubleSide })));
 }
 
-export function buildSite(c: Contract): THREE.Group {
+export type SitePad = { group: THREE.Group; strip: THREE.Mesh };
+
+export function buildSite(c: Contract): { group: THREE.Group; pads: SitePad[] } {
   const group = new THREE.Group();
   const rng = mulberry32(481 + c.ridge);
-  landscape(group, -13, 6, 0x53557a, 14, (x, z) => 0.9 + 1.6 * Math.sin(x * 0.49 + z * 0.75 + c.ridge) + 0.8 * Math.cos(x * 1.1 - z));
-  landscape(group, -6.5, 5, 0x665e77, 28, (x, z) => 0.14 + 0.9 * Math.sin(0.72 * x - 0.75 * z) + 0.4 * Math.cos(x * 1.6 + c.ridge));
-  landscape(group, -1.4, 7, 0x9a91a0, 34, (x, z) => terrain(c, x) - Math.max(0, z) * 0.76 + Math.max(0, Math.abs(z) - 1) * 0.14 * Math.sin(1.4 * x + z));
-  const rocks = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 0), mat(0x8a829e, { flatShading: true }), 62);
+  const shade = (k: number): number => new THREE.Color(c.ground).multiplyScalar(k).getHex();
+  landscape(group, -13, 6, shade(0.56), 14, (x, z) => 0.9 + 1.6 * Math.sin(x * 0.49 + z * 0.75 + c.ridge) + 0.8 * Math.cos(x * 1.1 - z));
+  landscape(group, -6.5, 5, shade(0.7), 28, (x, z) => 0.14 + 0.9 * Math.sin(0.72 * x - 0.75 * z) + 0.4 * Math.cos(x * 1.6 + c.ridge));
+  landscape(group, -1.4, 7, c.ground, 34, (x, z) => terrain(c, x) - Math.max(0, z) * 0.76 + Math.max(0, Math.abs(z) - 1) * 0.14 * Math.sin(1.4 * x + z));
+  const rocks = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 0), mat(shade(0.88), { flatShading: true }), 62);
   const pose = new THREE.Object3D();
   for (let i = 0; i < 62; i++) {
     const x = -22 + 44 * rng(), z = 1 + 3.4 * rng(), r = 0.13 + 0.32 * rng();
@@ -118,21 +121,29 @@ export function buildSite(c: Contract): THREE.Group {
     rocks.setMatrixAt(i, pose.matrix);
   }
   group.add(rocks);
-  const { padX: x, padWidth: w } = c;
-  part(group, new THREE.BoxGeometry(w, 0.26, 1.95), 0x273a55, x, -0.1, 0);
-  part(group, new THREE.BoxGeometry(w, 0.045, 0.1), 0x84ffe3, x, 0.055, 0.94, true);
-  for (const s of [-1, 1]) {
-    const px = x + s * (w / 2 - 0.09);
-    part(group, new THREE.BoxGeometry(0.16, 0.59, 0.18), 0xffb350, px, 0.28, -0.85);
-    part(group, new THREE.SphereGeometry(0.13, 8, 6), 0x9bffda, px, 0.65, -0.85, true);
-    for (let i = 0; i < 3; i++) {
-      const stripe = part(group, new THREE.BoxGeometry(0.10, 0.025, 0.36), 0xfaca71, px - s * i * 0.24, 0.046, 0.6);
-      stripe.rotation.y = -0.37;
+  // Each pad is its own group so a sliding pad can be moved by the app.
+  const pads = c.pads.map((p) => {
+    const pad = new THREE.Group();
+    const w = p.width;
+    if (p.sway) part(group, new THREE.BoxGeometry(2 * p.sway + w, 0.05, 0.5), 0x1c2536, p.x, -0.02, 0);
+    part(pad, new THREE.BoxGeometry(w, 0.26, 1.95), 0x273a55, 0, -0.1, 0);
+    const strip = part(pad, new THREE.BoxGeometry(w, 0.045, 0.1), 0x84ffe3, 0, 0.055, 0.94, true);
+    for (const s of [-1, 1]) {
+      const px = s * (w / 2 - 0.09);
+      part(pad, new THREE.BoxGeometry(0.16, 0.59, 0.18), 0xffb350, px, 0.28, -0.85);
+      part(pad, new THREE.SphereGeometry(0.13, 8, 6), 0x9bffda, px, 0.65, -0.85, true);
+      for (let i = 0; i < 3; i++) {
+        const stripe = part(pad, new THREE.BoxGeometry(0.10, 0.025, 0.36), 0xfaca71, px - s * i * 0.24, 0.046, 0.6);
+        stripe.rotation.y = -0.37;
+      }
     }
-  }
-  const baseX = x < 0 ? 8.2 : -8.2;
+    pad.position.x = p.x;
+    group.add(pad);
+    return { group: pad, strip };
+  });
+  const baseX = c.pads[0].x < 0 ? 8.2 : -8.2;
   const station = new THREE.Group();
-  station.position.y = 0.95;
+  station.position.y = Math.max(0.95, terrain(c, baseX) * 0.8);
   group.add(station);
   part(station, new THREE.CylinderGeometry(1.28, 1.48, 1.6, 12), 0x6a6982, baseX, -0.22, -3.8);
   const dome = part(station, new THREE.SphereGeometry(0.96, 10, 6, 0, 2 * Math.PI, 0, Math.PI / 2), 0xdcd2d7, baseX, 0.7, -3.8);
@@ -142,5 +153,48 @@ export function buildSite(c: Contract): THREE.Group {
   part(station, new THREE.CylinderGeometry(0.044, 0.075, 2.3, 6), 0xc7bcbc, baseX + 1.6, 1.56, -3.8);
   const dish = part(station, new THREE.SphereGeometry(0.48, 12, 5, 0, Math.PI * 2, 0, 0.8), 0xe8c9ad, baseX + 1.6, 2.57, -3.8);
   dish.rotation.z = -2.0;
-  return group;
+  return { group, pads };
+}
+
+/** Exhaust sparks, dust, debris and wind streaks: one instanced draw call with a colour per speck. */
+export function buildSpecks(count = 110) {
+  const mesh = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.1, 0), new THREE.MeshBasicMaterial({ color: 0xffffff }), count);
+  mesh.frustumCulled = false;
+  const bits = Array.from({ length: count }, () => ({ x: 0, y: -50, z: 0, vx: 0, vy: 0, age: 1, life: 1, size: 0, pull: 0, long: 1 }));
+  const pose = new THREE.Object3D(), tint = new THREE.Color();
+  let next = 0;
+  for (let i = 0; i < count; i++) mesh.setColorAt(i, tint.set(0xffffff));
+  return {
+    mesh,
+    /** pull is the gravity on the speck; long stretches it into a streak along x. */
+    emit(x: number, y: number, vx: number, vy: number, color: number, size: number, life: number, pull = 0, long = 1) {
+      Object.assign(bits[next], { x, y, z: ((next % 7) - 3) * 0.12, vx, vy, size, life, pull, long, age: 0 });
+      mesh.setColorAt(next, tint.set(color));
+      mesh.instanceColor!.needsUpdate = true;
+      next = (next + 1) % count;
+    },
+    update(dt: number) {
+      bits.forEach((b, i) => {
+        if (b.age < b.life) {
+          b.age += dt;
+          b.vy -= b.pull * dt;
+          b.x += b.vx * dt;
+          b.y += b.vy * dt;
+        }
+        const s = b.size * Math.max(0, 1 - b.age / b.life);
+        pose.position.set(b.x, b.y, b.z);
+        pose.scale.set(s * b.long, s, s);
+        pose.updateMatrix();
+        mesh.setMatrixAt(i, pose.matrix);
+      });
+      mesh.instanceMatrix.needsUpdate = true;
+    },
+  };
+}
+
+/** A bobbing arrow that hangs over the pad to land on next. */
+export function buildMarker(): THREE.Mesh {
+  const m = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.5, 4), new THREE.MeshBasicMaterial({ color: 0x84ffe3 }));
+  m.rotation.z = Math.PI;
+  return m;
 }

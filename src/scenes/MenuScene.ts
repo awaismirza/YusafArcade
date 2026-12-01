@@ -35,6 +35,16 @@ const LEARN: Entry[] = [
   ["Balance Bureau", "Weigh objects & solve for mass", 0x147781, "Balance"],
   ["Melody Trail", "Read notes & play a phrase", 0x935173, "Melody"],
   ["Circuit Garden", "Turn paths to light the garden", 0x386b39, "Circuit"],
+  ["Number Line Leap", "Fractions, decimals & negatives", 0x1f6f8b, "NumberLine"],
+  ["Area Architect", "Build shapes by area & perimeter", 0x8a5a2b, "Area"],
+  ["Angle Archer", "Estimate and aim exact angles", 0x9d3c54, "Angles"],
+  ["Mirror Mosaic", "Reflect patterns across a line", 0x5b4ba8, "Symmetry"],
+  ["Graph Garden", "Plant seeds at coordinates", 0x2f7d4f, "Coords"],
+  ["Place Value Vault", "Crack codes with digit dials", 0x3d5a80, "PlaceValue"],
+  ["Food Chain Builder", "Link who eats whom", 0x58772a, "FoodChain"],
+  ["Sentence Forge", "Nouns, verbs & word order", 0xa2542d, "Grammar"],
+  ["Potion Ratios", "Scale a recipe drop by drop", 0x7b3f98, "Ratio"],
+  ["Chance Spinner", "Build bags with exact odds", 0xa1672a, "Chance"],
 ];
 
 const PUZZLES: Entry[] = [
@@ -44,6 +54,16 @@ const PUZZLES: Entry[] = [
   ["Slide Puzzle", "Six destination maps per size", 0xb45309, "Slide"],
   ["Mini Sudoku", "4×4 and 6×6 campaigns · cell clues", 0x1e40af, "Sudoku"],
   ["Code the Robot", "18 routes · collect beacons in order", 0x0d9488, "Robot"],
+  ["Lantern Flip", "One tap flips five lanterns", 0xa16207, "Lanterns"],
+  ["Island Bridges", "Join islands with exact bridges", 0x0e7490, "Bridges"],
+  ["Picture Cross", "Number clues hide a picture", 0x6d28d9, "Nonogram"],
+  ["Crate Shift", "Push every crate onto a pad", 0x92400e, "Crates"],
+  ["Crown Garden", "One crown per row, column, colour", 0xa21caf, "Crowns"],
+  ["Greater Grid", "Latin squares with < and > clues", 0x1d4ed8, "Futoshiki"],
+  ["Colour Trails", "Link pairs · fill every square", 0xbe123c, "Trails"],
+  ["Frost Glide", "Slide on ice to the exit", 0x0369a1, "Frost"],
+  ["Water Jugs", "Pour to measure exact litres", 0x0f766e, "Jugs"],
+  ["Code Vault", "Deduce the secret code", 0x4338ca, "CodeVault"],
 ];
 
 const BOARD: Entry[] = [
@@ -65,6 +85,11 @@ const ARENA: Entry[] = [
   ["Tidal Drift", "Pilot a rescue tug · brave the tide", 0x09675e, "Tide"],
   ["Prism Foundry", "Turn mirrors · route the light", 0x7548ac, "Prism"],
   ["Moonbound Express", "Deliver cargo · land on the Moon", 0x495c9c, "Moon"],
+  ["Marble Summit", "Tilt the world · roll to the peak", 0x8b5a2b, "Marble"],
+  ["Span Works", "Build bridges that hold the load", 0x33658a, "Span"],
+  ["Orbit Slingshot", "Bend your path with gravity", 0x3b2f7a, "Orbit"],
+  ["Swing Circuit", "Rope, swing and release", 0x1f7a5c, "Swing"],
+  ["Gizmo Lab", "Build a chain reaction machine", 0x9a4a2f, "Gizmo"],
 ];
 
 const TABS: { name: string; note: string; games: Entry[] }[] = [
@@ -81,7 +106,9 @@ const linkedGame = launchParams.get("play")?.toLowerCase();
 let initialGame = TABS.flatMap(tab => tab.games).find(([, , , key]) => key.toLowerCase() === linkedGame)?.[3];
 const initialTab = initialGame ? TABS.findIndex(tab => tab.games.some(entry => entry[3] === initialGame))
   : ["arcade", "learn", "puzzles", "board", "arena"].indexOf(launchParams.get("tab") ?? "");
-let learnPage = LEARN.findIndex(entry => entry[3] === initialGame) >= 9 ? 1 : 0;
+// Tabs with more than nine games are split into pages of nine.
+const PAGE_NAMES: Record<number, string[]> = { 1: ["Core games", "Learning labs", "Skill studios"], 2: ["Classics", "Logic vault"], 4: ["Arena classics", "Physics labs"] };
+const pageOf = TABS.map(tab => Math.max(0, Math.floor(tab.games.findIndex(entry => entry[3] === initialGame) / 9)));
 let lastTab = Math.max(0, initialTab);
 
 export class MenuScene extends Phaser.Scene {
@@ -149,33 +176,35 @@ export class MenuScene extends Phaser.Scene {
     });
 
     const { note, games } = TABS[tab];
-    const learning = games === LEARN;
-    this.hint.setVisible(!learning);
-    if (learning) {
-      ["Core games", "Learning labs"].forEach((name, page) => {
-        const x = 335 + page * 290;
+    const names = PAGE_NAMES[tab];
+    const page = names ? pageOf[tab] : 0;
+    this.hint.setVisible(!names);
+    if (names) {
+      names.forEach((name, p) => {
+        const w = names.length === 3 ? 250 : 270;
+        const x = GAME_WIDTH / 2 + (p - (names.length - 1) / 2) * (w + 20);
         const g = this.add.graphics();
-        drawPill(g, x, 502, 270, 50, learnPage === page ? 0x6d45a7 : 0x46386d);
+        drawPill(g, x, 502, w, 50, page === p ? 0x6d45a7 : 0x46386d);
         const label = this.add.text(x, 502, name, { fontFamily: FONT, fontSize: "21px", fontStyle: "800", color: "#fff" }).setOrigin(0.5);
-        const hit = this.add.rectangle(x, 502, 270, 70, 0, 0.001).setInteractive({ useHandCursor: true });
-        hit.on("pointerdown", () => { learnPage = page; this.show(tab); });
+        const hit = this.add.rectangle(x, 502, w, 70, 0, 0.001).setInteractive({ useHandCursor: true });
+        hit.on("pointerdown", () => { pageOf[tab] = p; this.show(tab); });
         this.content.push(g, label, hit);
       });
     } else if (note) {
       this.content.push(this.add.text(GAME_WIDTH / 2, 150, note, { fontFamily: FONT, fontSize: "16px", color: "#cfc6f5", fontStyle: "600" }).setOrigin(0.5));
     }
-    const visible = learning ? games.slice(learnPage * 9, learnPage * 9 + 9) : games;
+    const visible = names ? games.slice(page * 9, page * 9 + 9) : games;
+    const atlas = games === ARENA ? "arena-covers" : COVERS[tab];
+    const frames = this.textures.exists(atlas) ? this.textures.get(atlas).frameTotal - 1 : 0;
     visible.forEach(([title, sub, color, key], i) => {
       const rowStart = Math.floor(i / 3) * 3;
       const inRow = Math.min(3, visible.length - rowStart);
       const x = GAME_WIDTH / 2 + ((i % 3) - (inRow - 1) / 2) * 310;
-      const y = learning ? 198 + Math.floor(i / 3) * 106 : 214 + Math.floor(i / 3) * 112;
-      const atlas = games === ARENA ? "arena-covers" : COVERS[tab];
-      if (key !== "Bhabhi" && this.textures.exists(atlas)) {
-        this.makeCoverCard(x, y, atlas, i + (learning ? learnPage * 9 : 0) - (games === BOARD && key === "Babytula" ? 1 : 0), title, sub, key);
-      } else {
-        this.makePlayButton(x, y, title, sub, color, () => this.scene.start(key));
-      }
+      const y = names ? 198 + Math.floor(i / 3) * 106 : 214 + Math.floor(i / 3) * 112;
+      const frame = i + page * 9 - (games === BOARD && key === "Babytula" ? 1 : 0);
+      // Games newer than the illustrated cover sheet get a plain colour card.
+      if (key !== "Bhabhi" && frame < frames) this.makeCoverCard(x, y, atlas, frame, title, sub, key);
+      else this.makePlayButton(x, y, title, sub, color, () => this.scene.start(key));
     });
   }
 

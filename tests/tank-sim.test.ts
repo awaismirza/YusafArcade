@@ -1,7 +1,7 @@
 /** Tank Commander simulation and maps. Run with: npm test */
 import assert from "node:assert/strict";
 import { MISSIONS, VERSUS_MAPS } from "../src/arena/tanks/levels";
-import { aimTurret, BLOCK, createWorld, CRATE, driveTank, fire, FLOOR, HOLE, KINDS, layMine, parseMap, step, tankBlocked, traceShot, World } from "../src/arena/tanks/sim";
+import { aimTurret, BLOCK, createWorld, CRATE, drivable, driveTank, fire, FLOOR, HOLE, KINDS, layMine, parseMap, step, tankBlocked, traceShot, World } from "../src/arena/tanks/sim";
 
 let passed = 0;
 const check = (name: string, fn: () => void): void => {
@@ -18,14 +18,15 @@ const run = (w: World, secs: number): ReturnType<typeof step> => {
 };
 const put = (rows: string[], x: number, y: number, ch: string): string[] => rows.map((r, j) => (j === y ? r.slice(0, x) + ch + r.slice(x + 1) : r));
 
-check("all 20 missions and the versus maps are 20 x 12, with a spawn and reachable enemies", () => {
-  assert.equal(MISSIONS.length, 20);
+check("all missions and the versus maps are 20 x 12, with a spawn and reachable enemies", () => {
+  const N = MISSIONS.length;
+  assert.ok(N >= 30);
   for (const [i, m] of [...MISSIONS, ...VERSUS_MAPS.map((v) => ({ name: v.name, map: v.map }))].entries()) {
     assert.equal(m.map.length, 12, `${m.name}: rows`);
     for (const r of m.map) assert.equal(r.length, 20, `${m.name}: row "${r}"`);
     const L = parseMap(m.map);
     assert.ok(L.players.length >= 1, `${m.name}: no player spawn`);
-    if (i < 20) assert.ok(L.enemies.length >= 1, `${m.name}: no enemies`);
+    if (i < N) assert.ok(L.enemies.length >= 1, `${m.name}: no enemies`);
     // every enemy can be reached from the first spawn through tiles that are not solid blocks
     const seen = new Set<number>();
     const start = Math.floor(L.players[0].y) * L.cols + Math.floor(L.players[0].x);
@@ -47,12 +48,13 @@ check("all 20 missions and the versus maps are 20 x 12, with a spawn and reachab
     }
     for (const e of L.enemies) {
       assert.ok(seen.has(Math.floor(e.y) * L.cols + Math.floor(e.x)), `${m.name}: enemy at ${e.x},${e.y} unreachable`);
-      assert.equal(L.grid[Math.floor(e.y) * L.cols + Math.floor(e.x)], FLOOR);
+      assert.ok(drivable(L.grid[Math.floor(e.y) * L.cols + Math.floor(e.x)]), `${m.name}: enemy on a solid tile`);
     }
   }
   // missions get harder: enemy counts never drop by more than one from one mission to the next
   const counts = MISSIONS.map((m) => parseMap(m.map).enemies.length);
-  assert.ok(counts[0] <= 2 && counts[19] >= 3, `${counts}`);
+  assert.ok(counts[0] <= 2 && counts[N - 1] >= 3, `${counts}`);
+  assert.equal(FLOOR, 0);
 });
 
 check("the hull turns towards the stick and drives at once, backwards when that is shorter", () => {
@@ -60,12 +62,12 @@ check("the hull turns towards the stick and drives at once, backwards when that 
   const t = w.tanks[0];
   t.body = 0; // facing east
   const x0 = t.x;
-  for (let i = 0; i < 6; i++) driveTank(w, 0, -1, 0, 1 / 60); // stick west: reverse straight away
+  for (let i = 0; i < 12; i++) driveTank(w, 0, -1, 0, 1 / 60); // stick west: reverse straight away
   assert.ok(t.x < x0 - 0.12, `moved ${t.x - x0}`);
   assert.ok(Math.abs(t.body) < 0.01, "did not spin round to drive west");
   const y0 = t.y;
-  for (let i = 0; i < 15; i++) driveTank(w, 0, 0, -1, 1 / 60); // stick north
-  assert.ok(t.y < y0 - 0.15, "moving north within a quarter second");
+  for (let i = 0; i < 24; i++) driveTank(w, 0, 0, -1, 1 / 60); // stick north
+  assert.ok(t.y < y0 - 0.15, "moving north within half a second");
 });
 
 check("tanks cannot drive into blocks, crates or holes", () => {

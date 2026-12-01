@@ -34,7 +34,7 @@ import { SlideScene } from "./scenes/SlideScene";
 import { SudokuScene } from "./scenes/SudokuScene";
 import { WorldScene } from "./scenes/WorldScene";
 import { SolarScene } from "./scenes/SolarScene";
-import { BombsScene, GolfScene, HockeyScene, KartsScene, TanksScene, RelayScene, TideScene, PrismScene, MoonScene } from "./scenes/ArenaScenes";
+import { BombsScene, GolfScene, HockeyScene, KartsScene, TanksScene, RelayScene, TideScene, PrismScene, MoonScene, MarbleScene, SpanScene, OrbitScene, SwingScene, GizmoScene } from "./scenes/ArenaScenes";
 import { BhabhiScene } from "./scenes/BhabhiScene";
 import { BabytulaScene } from "./scenes/BabytulaScene";
 import { CheckersScene } from "./scenes/CheckersScene";
@@ -48,6 +48,26 @@ import { MarketMathsScene } from "./scenes/MarketMathsScene";
 import { BalanceScene } from "./scenes/BalanceScene";
 import { MelodyScene } from "./scenes/MelodyScene";
 import { CircuitScene } from "./scenes/CircuitScene";
+import { NumberLineScene } from "./scenes/NumberLineScene";
+import { AreaScene } from "./scenes/AreaScene";
+import { AnglesScene } from "./scenes/AnglesScene";
+import { SymmetryScene } from "./scenes/SymmetryScene";
+import { CoordsScene } from "./scenes/CoordsScene";
+import { PlaceValueScene } from "./scenes/PlaceValueScene";
+import { FoodChainScene } from "./scenes/FoodChainScene";
+import { GrammarScene } from "./scenes/GrammarScene";
+import { RatioScene } from "./scenes/RatioScene";
+import { ChanceScene } from "./scenes/ChanceScene";
+import { LanternsScene } from "./scenes/LanternsScene";
+import { BridgesScene } from "./scenes/BridgesScene";
+import { NonogramScene } from "./scenes/NonogramScene";
+import { CratesScene } from "./scenes/CratesScene";
+import { CrownsScene } from "./scenes/CrownsScene";
+import { FutoshikiScene } from "./scenes/FutoshikiScene";
+import { TrailsScene } from "./scenes/TrailsScene";
+import { FrostScene } from "./scenes/FrostScene";
+import { JugsScene } from "./scenes/JugsScene";
+import { CodeVaultScene } from "./scenes/CodeVaultScene";
 
 const config: Phaser.Types.Core.GameConfig = {
   type: Phaser.AUTO,
@@ -69,7 +89,7 @@ const config: Phaser.Types.Core.GameConfig = {
       debug: false,
     },
   },
-  scene: [BootScene, MenuScene, GameScene, GameOverScene, FlappyScene, DodgerScene, BreakerScene, StackScene, SnakeScene, WhackScene, MemoryScene, CatchScene, MathScene, WordScene, PatternScene, QuizScene, ClockScene, ShapesScene, WorldScene, OddScene, FractionsScene, OperatorScene, SimonScene, SlideScene, SudokuScene, RobotScene, SolarScene, SoundOrchardScene, StoryLoomScene, MarketMathsScene, BalanceScene, MelodyScene, CircuitScene, BabytulaScene, BhabhiScene, CheckersScene, ChessScene, LudoScene, SnakesScene, KartsScene, BombsScene, HockeyScene, TanksScene, GolfScene, RelayScene, TideScene, PrismScene, MoonScene],
+  scene: [BootScene, MenuScene, GameScene, GameOverScene, FlappyScene, DodgerScene, BreakerScene, StackScene, SnakeScene, WhackScene, MemoryScene, CatchScene, MathScene, WordScene, PatternScene, QuizScene, ClockScene, ShapesScene, WorldScene, OddScene, FractionsScene, OperatorScene, SimonScene, SlideScene, SudokuScene, RobotScene, SolarScene, SoundOrchardScene, StoryLoomScene, MarketMathsScene, BalanceScene, MelodyScene, CircuitScene, NumberLineScene, AreaScene, AnglesScene, SymmetryScene, CoordsScene, PlaceValueScene, FoodChainScene, GrammarScene, RatioScene, ChanceScene, LanternsScene, BridgesScene, NonogramScene, CratesScene, CrownsScene, FutoshikiScene, TrailsScene, FrostScene, JugsScene, CodeVaultScene, BabytulaScene, BhabhiScene, CheckersScene, ChessScene, LudoScene, SnakesScene, KartsScene, BombsScene, HockeyScene, TanksScene, GolfScene, RelayScene, TideScene, PrismScene, MoonScene, MarbleScene, SpanScene, OrbitScene, SwingScene, GizmoScene],
 };
 
 // Load the bundled font before the first scene draws text. If it is slow or fails, start anyway with the fallback font.

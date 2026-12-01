@@ -8,9 +8,10 @@ import { startShell } from "../kit/shell";
 import { addLights, Confetti, disposeScene, gradientTexture } from "../kit/three";
 import { addExitButton, el, hud, showPicker, toast } from "../kit/ui";
 import { AiMem, aiThink, newAiMem } from "./ai";
-import { MISSIONS, VERSUS_MAPS } from "./levels";
+import { enemyCount, goldTime, MISSIONS, rulesFor, TIER_NAMES, VERSUS_MAPS } from "./levels";
 import { TankView } from "./render";
-import { aimTurret, aliveTeams, createWorld, driveTank, fire, Kind, KINDS, layMine, parseMap, step, TankEvent, traceShot, World } from "./sim";
+import { aimTurret, aliveTeams, createWorld, driveTank, enemiesLeft, fire, Kind, KINDS, layMine, missionStatus, ownShells, parseMap, step, TankEvent, traceShot, ward, World } from "./sim";
+import "./style.css";
 
 const LIVES = 5;
 const VERSUS_POINTS = 5;
@@ -23,6 +24,9 @@ type Mode = { kind: "campaign"; humans: number } | { kind: "versus"; humans: num
 type Pad = { move: Joystick | null; aim: Joystick | null; mine: PadButton | null; fireBtn: PadButton | null; prevMag: number; aimAngle: number; aimActive: number; pendingFire: number };
 
 const hex = (c: number): string => `#${c.toString(16).padStart(6, "0")}`;
+const stars = (n: number): string => `${"★".repeat(n)}<span class="tk-dim">${"★".repeat(3 - n)}</span>`;
+const clock = (s: number): string => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+const GOAL_ICON = { clear: "🎯", timed: "⏱️", defend: "🏠", escort: "🚚" };
 const loadProgress = (): number => {
   try {
     return Math.max(0, Math.min(MISSIONS.length - 1, Number(localStorage.getItem(SAVE_KEY) ?? 0) || 0));
@@ -41,6 +45,7 @@ const saveProgress = (i: number): void => {
 export function start(onExit: () => void): () => void {
   const shell = startShell("#2a1d12");
   const { root, renderer } = shell;
+  root.classList.add("tanks-root");
   const keys = new Keys();
   shell.addCleanup(() => keys.dispose());
 
@@ -59,8 +64,14 @@ export function start(onExit: () => void): () => void {
   let mission = 0;
   let clearTime = 0;
   let cleanRun = true;
-  const medalKey = (i: number): string => `tank-medal-${mode.humans}-${i}`;
-  const goldTime = (i: number): number => 30 + 8 * parseMap(MISSIONS[i].map).enemies.length;
+  let lostWhy = "";
+  let missionWon = false;
+  /** Hit-stop: the world holds still for a few hundredths of a second on a big hit. */
+  let freeze = 0;
+  /** Furthest mission reached; kept in memory too, so progress works when storage does not. */
+  let unlocked = loadProgress();
+  // Medals are keyed by mission name, so reordering the campaign keeps them with the right mission.
+  const medalKey = (i: number): string => `tank-medal-${mode.humans}-${MISSIONS[i].name.toLowerCase().replace(/\W+/g, "-")}`;
   let lives = LIVES;
   let round = 0;
   const points = [0, 0, 0, 0];
@@ -70,6 +81,8 @@ export function start(onExit: () => void): () => void {
   let pads: Pad[] = [];
   let mouseAim: { x: number; y: number } | null = null;
   const board = hud(root, { left: "50%", top: "max(10px, env(safe-area-inset-top))" }, true);
+  const foot = hud(root, { left: "50%", bottom: "max(10px, env(safe-area-inset-bottom))" }, true);
+  foot.el.classList.add("tk-foot");
 
   // ---------------------------------------------------------------- camera
   const fitCamera = (): void => {
@@ -260,13 +273,44 @@ export function start(onExit: () => void): () => void {
   const renderHud = (): void => {
     const set = (id: string, html: string, color?: string): void => board.set(id, html, color);
     if (mode.kind === "campaign") {
-      const left = world.tanks.filter((t) => t.alive && t.team === 1).length;
-      set("a", `🎖️ Mission ${mission + 1}/${MISSIONS.length}`);
-      set("b", `🎯 Enemies ${left}`);
+      const m = MISSIONS[mission];
+      const left = enemiesLeft(world);
+      const guard = ward(world);
+      set("a", `🎖️ ${mission + 1} · ${m.name}`);
+      let goal = `🎯 ${left} left`;
+      let warn = false;
+      if (world.goal === "timed") {
+        const t = Math.max(0, world.limit - world.time);
+        goal = `⏱️ ${clock(t + 0.99)} · 🎯 ${left}`;
+        warn = t < 15;
+      } else if (guard) {
+        const hp = `<span class="tk-hp">${"▮".repeat(Math.max(0, guard.hp))}<span class="tk-dim">${"▮".repeat(KINDS[guard.kind].hp - Math.max(0, guard.hp))}</span></span>`;
+        if (world.goal === "escort" && world.exit) goal = `🚚 ${hp} · 🏁 ${Math.max(0, Math.hypot(guard.x - world.exit.x, guard.y - world.exit.y) - 0.6).toFixed(0)} m`;
+        else goal = `🏠 ${hp} · 🎯 ${left}`;
+        warn = guard.hp <= 2;
+      }
+      set("b", goal, warn ? "#f87171" : "rgba(255,255,255,.22)");
+      (board.el.children[1] as HTMLElement | undefined)?.classList.toggle("tk-warn", warn);
       set("c", `❤️ ${lives}`);
     } else {
       world.tanks.forEach((t, i) => set(`p${i}`, `<span style="color:${hex(t.color)}">■</span> ${t.human >= 0 ? PLAYER_NAMES[t.human] : "Computer"} ${points[i]}`, hex(t.color)));
       set("c", `First to ${VERSUS_POINTS}`);
+    }
+    // ammo, mines and power-ups for each human
+    const ammo = world.tanks
+      .filter((t) => t.human >= 0)
+      .map((t) => {
+        if (!t.alive) return `<span style="color:${hex(t.color)}">■</span> 💥`;
+        const k = KINDS[t.kind];
+        const ready = Math.max(0, k.maxShells - ownShells(world, t.id));
+        const mines = k.maxMines - world.mines.filter((m) => m.owner === t.id).length;
+        const extra = `${t.power ? ` · ${t.power.kind === "laser" ? "⚡" : "🔱"}×${t.power.shots}` : ""}${t.shield > 0 ? " · 🛡️" : ""}${t.speedBoost > 0 ? " · 💨" : ""}`;
+        return `${mode.humans > 1 ? `<span style="color:${hex(t.color)}">■</span> ` : ""}<span class="tk-ammo">${"●".repeat(ready)}<span class="tk-dim">${"●".repeat(k.maxShells - ready)}</span></span> 💣${mines}${extra}`;
+      });
+    foot.set("ammo", ammo.join(" &nbsp;│&nbsp; "));
+    if (shell.desktop) {
+      foot.set("keys", mode.humans === 1 ? "W A S D drive · mouse aim · click fire · Space mine" : "Blue: WASD + mouse, Space mine · Red: arrows, , . aim, Enter fire, Shift mine");
+      (foot.el.lastElementChild as HTMLElement).classList.add("tk-hint");
     }
   };
 
@@ -276,7 +320,7 @@ export function start(onExit: () => void): () => void {
     world = w;
     view = new TankView(scene, world);
     mems = world.tanks.map(() => newAiMem());
-    for (const c of [...board.el.children]) c.remove();
+    for (const c of [...board.el.children, ...foot.el.children]) c.remove();
     fitCamera();
     renderHud();
   };
@@ -284,20 +328,26 @@ export function start(onExit: () => void): () => void {
   const enemyList = (): string => {
     const counts = new Map<Kind, number>();
     for (const t of world.tanks) if (t.team === 1) counts.set(t.kind, (counts.get(t.kind) ?? 0) + 1);
-    return [...counts]
-      .map(([k, n]) => `<div style="display:flex;align-items:center;gap:10px;justify-content:center;margin:4px 0;font-weight:800">
-        <span style="display:inline-block;width:22px;height:22px;border-radius:6px;background:${hex(KINDS[k].color)};border:2px solid #fff"></span>
-        ${n} × ${KINDS[k].name} <span style="opacity:.75;font-weight:700">— ${KINDS[k].blurb}</span></div>`)
-      .join("");
+    for (const v of world.waves) for (const sp of v.spawn) counts.set(sp.kind, (counts.get(sp.kind) ?? 0) + 1);
+    return `<div class="tk-foes">${[...counts]
+      .map(([k, n]) => `<div><span class="tk-swatch" style="background:${hex(KINDS[k].color)}"></span><b>${n} × ${KINDS[k].name}</b><span>${KINDS[k].blurb}</span></div>`)
+      .join("")}</div>`;
   };
 
   const loadMission = async (i: number): Promise<void> => {
     if (i !== mission) cleanRun = true;
     mission = i;
-    setWorld(createWorld(parseMap(MISSIONS[i].map), { humans: mode.humans, versus: false, colors: COLORS, seed: i + 1 }));
+    const m = MISSIONS[i];
+    setWorld(createWorld(parseMap(m.map), { humans: mode.humans, versus: false, colors: COLORS, seed: i + 1, rules: rulesFor(m) }));
     phase = "intro";
-    await card(`<h2>Mission ${i + 1}: ${MISSIONS[i].name}</h2><p>Clear the arena. Gold for a first-try clear in ${goldTime(i)}s or less.</p>${enemyList()}<p style="margin-top:10px">❤️ Lives left: ${lives}</p>`, [{ label: "Start ▶", color: "#16a34a" }], 4500);
+    const best = getBest(medalKey(i));
+    await card(
+      `<div class="tk-tier">${TIER_NAMES[m.tier]} · ${"●".repeat(m.tier)}<span class="tk-dim">${"●".repeat(5 - m.tier)}</span></div><h2>Mission ${i + 1}: ${m.name}</h2><p>${GOAL_ICON[m.goal]} ${m.brief}${world.waves.length ? " More enemies drive in later." : ""}</p>${enemyList()}<p class="tk-small">Gold: first try, in ${goldTime(m)}s or less${best ? ` · Best ${"★".repeat(best)}` : ""} · ❤️ ${lives}</p>`,
+      [{ label: "Start ▶", color: "#16a34a" }],
+      6000
+    );
     toast(root, "GO!", 600, "#facc15");
+    gameAudio.playNote(880);
     phase = "play";
   };
 
@@ -315,48 +365,65 @@ export function start(onExit: () => void): () => void {
     }, 1200);
   };
 
+  /** Mission select: every mission as a tile with its medal; missions past the furthest reached are locked. */
+  const pickMission = (): Promise<number> =>
+    new Promise((resolve) => {
+      const scrim = el("div", "ar-scrim", "", root);
+      const c = el("div", "ar-card tk-select", `<h2>Campaign · ${MISSIONS.length} missions</h2><p>Three stars: clear a mission first try, inside the gold time.</p>`, scrim);
+      c.dataset.scroll = "1";
+      let grid: HTMLElement | null = null;
+      MISSIONS.forEach((m, i) => {
+        if (!grid || m.tier !== MISSIONS[i - 1].tier) {
+          el("div", "tk-tier", `${TIER_NAMES[m.tier]} · ${"●".repeat(m.tier)}<span class="tk-dim">${"●".repeat(5 - m.tier)}</span>`, c);
+          grid = el("div", "tk-grid", "", c);
+        }
+        const open = i <= unlocked;
+        const best = getBest(medalKey(i));
+        const b = el("button", `tk-tile${i === unlocked ? " tk-next" : ""}`, `<b>${open ? i + 1 : "🔒"}</b><span>${GOAL_ICON[m.goal]} ${m.name}</span><i>${open ? (best ? stars(best) : i === unlocked ? "▶ next" : "–") : ""}</i>`, grid);
+        b.disabled = !open;
+        b.addEventListener("click", () => {
+          scrim.remove();
+          resolve(i);
+        });
+      });
+      c.querySelector(".tk-next")?.scrollIntoView({ block: "center" });
+    });
+
   const finishMission = async (won: boolean): Promise<void> => {
     phase = "card";
+    const m = MISSIONS[mission];
     if (won) {
-      const stars = cleanRun && clearTime <= goldTime(mission) ? 3 : cleanRun ? 2 : 1;
-      const medal = ["", "Bronze", "Silver", "Gold"][stars];
-      saveBest(medalKey(mission), stars);
+      const got = cleanRun && clearTime <= goldTime(m) ? 3 : cleanRun ? 2 : 1;
+      const record = saveBest(medalKey(mission), got);
       const best = courseRecord(medalKey(mission), clearTime);
-      const summary = `${medal} medal · ${clearTime.toFixed(1)}s${best ? ` · Best ${best.toFixed(1)}s` : ""}`;
       gameAudio.coin();
-      saveProgress(Math.min(MISSIONS.length - 1, mission + 1));
-      if (mission === MISSIONS.length - 1) {
-        confetti = new Confetti(scene, new THREE.Vector3(0, 0, 0), 12, 140);
-        const c = await card(`<h2>You beat all ${MISSIONS.length} missions! 🏆</h2><p>${summary}</p>`, [
-          { label: "↻ Play again", color: "#16a34a" },
-          { label: "Menu", color: "#6d5dfc" },
-        ]);
-        if (c === 0) await choose();
-        else onExit();
-        return;
-      }
-      confetti = new Confetti(scene, new THREE.Vector3(0, 0, 0), 8, 60);
-      await card(`<h2>Mission ${mission + 1} clear!</h2><p>${summary}</p><p>Next up · ${MISSIONS[mission + 1].name}</p>`, [{ label: "Next mission ▶", color: "#16a34a" }]);
-      await loadMission(mission + 1);
+      const last = mission === MISSIONS.length - 1;
+      unlocked = Math.max(unlocked, Math.min(MISSIONS.length - 1, mission + 1));
+      saveProgress(unlocked);
+      confetti = new Confetti(scene, new THREE.Vector3(0, 0, 0), last ? 12 : 8, last ? 140 : 60);
+      const c = await card(
+        `<h2>${last ? `Campaign complete! 🏆` : `Mission ${mission + 1} clear!`}</h2><div class="tk-stars">${stars(got)}</div><p>${m.name} · ${clearTime.toFixed(1)}s${best ? ` · Best ${best.toFixed(1)}s` : ""}${record ? " · New medal!" : ""}</p><p class="tk-small">${got === 3 ? "Gold: first try and fast." : got === 2 ? `First try! Gold needs ${goldTime(m)}s or less.` : "Clear it first try for more stars."}</p>`,
+        [{ label: last ? "↻ Play again" : "Next mission ▶", color: "#16a34a" }, { label: "↻ Replay", color: "#0369a1" }, { label: "Missions", color: "#6d5dfc" }]
+      );
+      confetti?.dispose();
+      confetti = null;
+      cleanRun = true;
+      if (c === 0) await loadMission(last ? 0 : mission + 1);
+      else if (c === 1) await loadMission(mission);
+      else await loadMission(await pickMission());
       return;
     }
     cleanRun = false;
     lives -= 1;
-    if (lives > 0) {
-      const c = await card(`<h2>Tank destroyed!</h2><p>❤️ Lives left: ${lives}</p>`, [
-        { label: "↻ Try again", color: "#16a34a" },
-        { label: "Menu", color: "#6d5dfc" },
-      ]);
-      if (c === 0) await loadMission(mission);
-      else onExit();
-      return;
-    }
-    const c = await card(`<h2>Out of lives</h2><p>You reached mission ${mission + 1}. Keep going from here!</p>`, [
-      { label: `↻ Mission ${mission + 1} again`, color: "#16a34a" },
-      { label: "Menu", color: "#6d5dfc" },
-    ]);
-    lives = LIVES;
+    const out = lives <= 0;
+    board.set("c", `❤️ ${Math.max(0, lives)}`);
+    if (out) lives = LIVES;
+    const c = await card(
+      `<h2>${lostWhy || "Tank destroyed!"}</h2><p>${out ? `Out of lives on mission ${mission + 1}. Here are ${LIVES} fresh ones: keep going!` : `❤️ Lives left: ${lives}`}</p><p class="tk-small">${GOAL_ICON[m.goal]} ${m.brief}</p>`,
+      [{ label: "↻ Try again", color: "#16a34a" }, { label: "Missions", color: "#6d5dfc" }, { label: "Menu", color: "#475569" }]
+    );
     if (c === 0) await loadMission(mission);
+    else if (c === 1) await loadMission(await pickMission());
     else onExit();
   };
 
@@ -397,12 +464,12 @@ export function start(onExit: () => void): () => void {
         ? "Drive with W A S D, aim with the mouse, click to fire, Space drops a mine.\nShells bounce off walls once — careful, they can come back at you!"
         : "Left stick drives. Drag the orange stick to aim and let go to fire — or just tap where to shoot. 💣 drops a mine.\nShells bounce off walls once — careful, they can come back at you!",
       options: [
-        { label: "🎖️ Campaign", sub: "1 player · 20 missions", color: "#16a34a", value: { kind: "campaign", humans: 1 } },
-        { label: "👫 Campaign", sub: "2 players together", color: "#0369a1", value: { kind: "campaign", humans: 2 } },
+        { label: "🎖️ Campaign", sub: `1 player · ${MISSIONS.length} missions · ${enemyCount(MISSIONS[0])} to ${enemyCount(MISSIONS[MISSIONS.length - 1])} enemies`, color: "#16a34a", value: { kind: "campaign", humans: 1 } },
+        { label: "👫 Campaign", sub: "2 players together (same iPad)", color: "#0369a1", value: { kind: "campaign", humans: 2 } },
         { label: "🤖 Versus computer", sub: "1 player", color: "#7c3aed", value: { kind: "versus", humans: 1, bots: 1 } },
-        { label: "⚔️ Versus", sub: "2 players", color: "#dc2626", value: { kind: "versus", humans: 2, bots: 0 } },
+        { label: "⚔️ Versus", sub: "2 players (same iPad)", color: "#dc2626", value: { kind: "versus", humans: 2, bots: 0 } },
         { label: "⚔️ Versus + 🤖", sub: "2 players + computer", color: "#ea580c", value: { kind: "versus", humans: 2, bots: 1 } },
-        { label: "⚔️ Versus", sub: "3 players", color: "#db2777", value: { kind: "versus", humans: 3, bots: 0 } },
+        { label: "⚔️ Versus", sub: "3 players (same iPad)", color: "#db2777", value: { kind: "versus", humans: 3, bots: 0 } },
       ],
     });
     gameAudio.unlock();
@@ -411,29 +478,9 @@ export function start(onExit: () => void): () => void {
     if (mode.kind === "campaign") {
       lives = LIVES;
       cleanRun = true;
-      const saved = loadProgress();
-      let from = 0;
-      if (saved > 0) {
-        from = await showPicker<number>(root, {
-          title: "Campaign",
-          options: [
-            { label: `▶ Continue`, sub: `Mission ${saved + 1}: ${MISSIONS[saved].name}`, color: "#16a34a", value: saved },
-            { label: "Mission select", sub: "Replay for medals", color: "#6d5dfc", value: -1 },
-            { label: "↺ From the start", sub: "Mission 1", color: "#475569", value: 0 },
-          ],
-        });
-      }
-      if (from === -1) {
-        from = await showPicker<number>(root, {
-          title: "Mission select",
-          options: MISSIONS.slice(0, saved + 1).map((m, i) => ({
-            label: `${i + 1} · ${m.name}`,
-            sub: ["Unranked", "Bronze", "Silver", "Gold"][getBest(medalKey(i))] ?? "Unranked",
-            color: "#37636e", value: i,
-          })),
-        });
-      }
-      await loadMission(from);
+      // ?tankMission=7 opens a mission directly (for testing a level).
+      const jump = Number(new URLSearchParams(window.location.search).get("tankMission"));
+      await loadMission(jump >= 1 && jump <= MISSIONS.length ? jump - 1 : await pickMission());
     } else {
       points.fill(0);
       round = 0;
@@ -444,7 +491,8 @@ export function start(onExit: () => void): () => void {
   // ---------------------------------------------------------------- frame loop
   const pending: TankEvent[] = [];
   shell.onFrame((dt, time) => {
-    if (phase === "play" || phase === "ending") {
+    freeze = Math.max(0, freeze - dt);
+    if ((phase === "play" || phase === "ending") && freeze <= 0) {
       pending.length = 0;
       for (const t of world.tanks) {
         if (!t.alive) continue;
@@ -455,7 +503,7 @@ export function start(onExit: () => void): () => void {
           driveTank(world, t.id, c.mx, c.my, dt);
           aimTurret(world, t.id, c.aim, dt);
         } else {
-          const c = aiThink(world, t.id, mems[t.id], dt, rng);
+          const c = aiThink(world, t.id, (mems[t.id] ??= newAiMem()), dt, rng);
           if (c.fire && fire(world, t.id, pending)) gameAudio.shoot();
           if (c.mine) layMine(world, t.id, pending);
           driveTank(world, t.id, c.mx, c.my, dt);
@@ -465,25 +513,37 @@ export function start(onExit: () => void): () => void {
       const ev = [...pending, ...step(world, dt)];
       view.handle(ev, world);
       for (const e of ev) {
-        if (e.type === "explode" || e.type === "tankDead") gameAudio.hit();
-        else if (e.type === "pickup") gameAudio.coin();
+        if (e.type === "explode") {
+          gameAudio.hit();
+          freeze = Math.max(freeze, 0.04);
+        } else if (e.type === "tankDead") {
+          gameAudio.hit();
+          // the bigger the tank, the longer the world holds its breath
+          freeze = Math.max(freeze, 0.06 + 0.03 * KINDS[world.tanks[e.tank].kind].hp);
+        } else if (e.type === "pickup") gameAudio.coin();
+        else if (e.type === "hit") gameAudio.slash();
+        else if (e.type === "shieldPop") gameAudio.playNote(330);
+        else if (e.type === "spawn") {
+          gameAudio.playNote(196);
+          toast(root, "Reinforcements!", 900, "#f87171");
+        }
       }
-      if (ev.some((e) => e.type === "tankDead" || e.type === "pickup")) renderHud();
+      renderHud();
       // end of mission / round, after the last explosions settle
       if (phase === "play") {
-        const over =
-          mode.kind === "campaign"
-            ? !world.tanks.some((t) => t.alive && t.team === 1) || !world.tanks.some((t) => t.alive && t.human >= 0)
-            : aliveTeams(world).size <= 1;
+        const status = mode.kind === "campaign" ? missionStatus(world) : null;
+        const over = status ? status.state !== "play" : aliveTeams(world).size <= 1;
         if (over) {
           clearTime = world.time;
+          lostWhy = status?.state === "lost" ? status.why : "";
+          missionWon = status?.state === "won";
           phase = "ending";
           endTimer = 1.4;
         }
       } else {
         endTimer -= dt;
         if (endTimer <= 0) {
-          if (mode.kind === "campaign") void finishMission(!world.tanks.some((t) => t.alive && t.team === 1) && world.tanks.some((t) => t.alive && t.human >= 0));
+          if (mode.kind === "campaign") void finishMission(missionWon);
           else void finishRound();
           phase = "card";
         }

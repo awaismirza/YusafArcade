@@ -1,12 +1,14 @@
 import * as THREE from "three";
 import { mulberry32 } from "../kit/math";
 import { addLights, gradientTexture, mat } from "../kit/three";
-import type { Flight } from "./rules";
+import { BOOST_R, STORM_R, type Flight } from "./rules";
 
 const THEMES = [
   { sky: "#448cbb", haze: "#ffe2b5", stone: 0x987477, turf: 0x64a88d, trees: 0x246252 },
   { sky: "#835188", haze: "#ffc39d", stone: 0xa65c44, turf: 0xd39353, trees: 0x544157 },
+  { sky: "#c7653f", haze: "#ffe0a8", stone: 0xb5603d, turf: 0xc9a25a, trees: 0x6b5a2e },
   { sky: "#304a84", haze: "#a3ecd6", stone: 0x5b6289, turf: 0x92c1bb, trees: 0x305b66 },
+  { sky: "#262b45", haze: "#8d93b8", stone: 0x454a66, turf: 0x5f7f8a, trees: 0x27343f },
 ];
 
 export function skyLandscape(index: number) {
@@ -115,13 +117,15 @@ export function glider() {
 export function relayGates(scene: THREE.Scene, f: Flight) {
   const tube = new THREE.TorusGeometry(f.course.radius, 0.16, 6, 48);
   const stripes = new THREE.TorusGeometry(f.course.radius, 0.19, 6, 6, Math.PI / 6);
+  const white = mat(0xffffdc);
+  // sliding gates wear violet bands so you can tell them from a distance
+  const violet = mat(0xc4a5ff, { emissive: 0x6d3fd6, emissiveIntensity: 0.6 });
   const rings = f.gates.map((gate) => {
     const group = new THREE.Group();
     const border = new THREE.Mesh(tube, mat(0x509887, { emissive: 0x0b4a42, emissiveIntensity: 0.65 }));
     group.add(border);
-    const white = mat(0xffffdc);
     for (let i = 0; i < 4; i++) {
-      const band = new THREE.Mesh(stripes, white);
+      const band = new THREE.Mesh(stripes, gate.sway ? violet : white);
       band.rotation.z = (i * Math.PI) / 2 + 0.5;
       group.add(band);
     }
@@ -144,4 +148,84 @@ export function relayGates(scene: THREE.Scene, f: Flight) {
   }
   scene.add(aim);
   return { rings, aim };
+}
+
+/** Storm cells (one instanced mesh of dark, lumpy cloud) and boost rings. */
+export function relayHazards(scene: THREE.Scene, f: Flight) {
+  const stormMat = mat(0x3a3350, { flatShading: true, roughness: 1, emissive: 0x9f7bff, emissiveIntensity: 0.12 });
+  const LUMPS = 5;
+  const storms = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 0), stormMat, Math.max(1, f.storms.length * LUMPS));
+  storms.count = f.storms.length * LUMPS;
+  const o = new THREE.Object3D();
+  const random = mulberry32(91);
+  f.storms.forEach((s, i) => {
+    for (let k = 0; k < LUMPS; k++) {
+      const a = (k / (LUMPS - 1)) * Math.PI * 2;
+      const off = k ? STORM_R * 0.5 : 0;
+      o.position.set(s.x + Math.cos(a) * off, s.y + Math.sin(a) * off * 0.7, -s.distance + (random() - 0.5) * 1.6);
+      o.rotation.set(random() * 3, random() * 3, 0);
+      o.scale.setScalar(k ? STORM_R * (0.5 + random() * 0.2) : STORM_R * 0.8);
+      o.updateMatrix();
+      storms.setMatrixAt(i * LUMPS + k, o.matrix);
+    }
+  });
+  storms.frustumCulled = false;
+  scene.add(storms);
+  const ringGeo = new THREE.TorusGeometry(BOOST_R, 0.11, 6, 28);
+  const ringMat = mat(0x7df9ff, { emissive: 0x22d3ee, emissiveIntensity: 1.1 });
+  const boosts = f.boosts.map((b) => {
+    const ring = new THREE.Group();
+    for (const k of [1, 0.62]) {
+      const hoop = new THREE.Mesh(ringGeo, ringMat);
+      hoop.scale.setScalar(k);
+      ring.add(hoop);
+    }
+    ring.position.set(b.x, b.y, -b.distance);
+    scene.add(ring);
+    return ring;
+  });
+  return { stormMat, boosts };
+}
+
+/**
+ * Slipstream: streaks of air that rush past the glider, longer and brighter the faster it flies, and blown
+ * sideways by the wind. One draw call. Positions are relative to the glider's distance along the route.
+ */
+export class Slipstream {
+  readonly lines: THREE.LineSegments;
+  private readonly at: Float32Array;
+  private readonly pos: Float32Array;
+  private readonly material = new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.3, depthWrite: false, fog: false });
+
+  constructor(private readonly n = 64) {
+    this.at = new Float32Array(n * 3);
+    this.pos = new Float32Array(n * 6);
+    for (let i = 0; i < n; i++) this.place(i, -45 + Math.random() * 50);
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.BufferAttribute(this.pos, 3));
+    this.lines = new THREE.LineSegments(geo, this.material);
+    this.lines.frustumCulled = false;
+  }
+
+  private place(i: number, z: number): void {
+    this.at.set([(Math.random() - 0.5) * 30, Math.random() * 14 - 2, z], i * 3);
+  }
+
+  /** `rate` is speed over cruising speed; `wind` is the push of the air. */
+  update(dt: number, distance: number, speed: number, rate: number, wind: { x: number; y: number }): void {
+    const len = 0.5 + Math.max(0, rate - 0.7) * 5;
+    for (let i = 0; i < this.n; i++) {
+      const j = i * 3;
+      this.at[j] += wind.x * 0.35 * dt;
+      this.at[j + 1] += wind.y * 0.35 * dt;
+      this.at[j + 2] += speed * 1.3 * dt;
+      if (this.at[j + 2] > 6) this.place(i, -45 - Math.random() * 8);
+      const x = this.at[j];
+      const y = this.at[j + 1];
+      const z = this.at[j + 2] - distance;
+      this.pos.set([x, y, z, x + wind.x * 0.03 * len, y + wind.y * 0.03 * len, z + len], i * 6);
+    }
+    this.material.opacity = Math.min(0.75, 0.12 + Math.max(0, rate - 0.8) * 0.9);
+    this.lines.geometry.attributes.position.needsUpdate = true;
+  }
 }

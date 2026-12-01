@@ -4,7 +4,7 @@ import { getBest, saveBest } from "../../ui/arcadeKit";
 import { startShell } from "../kit/shell";
 import { addLights, disposeScene, gradientTexture, mat } from "../kit/three";
 import { addExitButton, el, hud, showPicker } from "../kit/ui";
-import { BOARDS, readBoard, trace, pointsFor, type Point } from "./rules";
+import { BOARDS, readBoard, trace, pointsFor, tapMask, turnBudget, type Point } from "./rules";
 import "./style.css";
 
 export function start(onExit: () => void): () => void {
@@ -100,8 +100,9 @@ export function start(onExit: () => void): () => void {
     });
     receiver.material.emissive.setHex(route.won ? 0x42ffcb : 0x066c67);
     indicator.set("room", `Plate ${level + 1}/${BOARDS.length} · ${board.name}`);
-    indicator.set("moves", `${moves} turn${moves === 1 ? "" : "s"} · Par ${board.par}`);
-    guide.textContent = `${route.lit.size}/${board.crystals.length} crystals lit  ·  ${shell.desktop ? "Tap a mirror or use ← → and Space" : "Tap a mirror to turn the light"}`;
+    const left = turnBudget(board.par, level) - moves;
+    indicator.set("moves", `Par ${board.par} · ${left} turn${left === 1 ? "" : "s"} of power left`, left <= 1 ? "#ff8f6b" : "rgba(255,255,255,.22)");
+    guide.textContent = `${route.lit.size}/${board.crystals.length} crystals lit  ·  ${board.mirrors.some(m => m.geared) ? "Orange geared mirrors turn together" : shell.desktop ? "Tap a mirror or use ← → and Space" : "Tap a mirror to turn the light"}`;
   }
 
   function chooseMirror(i: number): void {
@@ -112,10 +113,18 @@ export function start(onExit: () => void): () => void {
     if (!active) return;
     gameAudio.unlock();
     chooseMirror(i);
-    turns ^= 1 << i;
+    turns ^= tapMask(board, i);
     moves++;
     gameAudio.jump();
     drawBeam();
+    if (!route.won && moves >= turnBudget(board.par, level)) {
+      // Out of power: the plate snaps back to its starting position.
+      turns = moves = 0;
+      gameAudio.hit();
+      drawBeam();
+      guide.textContent = "Power ran out. The mirrors reset. Plan the route first.";
+      return;
+    }
     if (route.won) {
       active = false;
       winTime = 0.85;
@@ -162,7 +171,8 @@ export function start(onExit: () => void): () => void {
     }
     board.mirrors.forEach((m, i) => {
       const p = world(m);
-      mesh(table, new THREE.CylinderGeometry(0.42, 0.44, 0.11, 16), 0x997047, p.x, 0.08, p.z);
+      // Geared mirrors sit on a bright toothed base so it is clear they turn together.
+      mesh(table, new THREE.CylinderGeometry(0.42, 0.44, 0.11, m.geared ? 8 : 16), m.geared ? 0xff9d5c : 0x997047, p.x, 0.08, p.z, m.geared);
       mesh(table, new THREE.CylinderGeometry(0.355, 0.37, 0.06, 16), teal, p.x, 0.158, p.z);
       const face = new THREE.Group();
       face.position.copy(p);
@@ -256,11 +266,14 @@ export function start(onExit: () => void): () => void {
   addExitButton(root, onExit);
   void showPicker(root, {
     title: "Prism Foundry",
-    subtitle: "Turn the mirrors to light every amber crystal, then send the beam into the mint receiver. Fewer turns earn more points.",
-    options: [{ label: "Power up", sub: "6 puzzle plates", value: true, color: "#137d76" }],
+    subtitle: "Turn the mirrors to light every amber crystal, then send the beam into the mint receiver. Each plate has limited power: run out of turns and the mirrors reset. Orange geared mirrors all turn together.",
+    options: [{ label: "Power up", sub: `${BOARDS.length} puzzle plates`, value: true, color: "#137d76" }],
   }).then(() => {
     if (disposed) return;
     gameAudio.unlock();
+    // ?level=N opens a later plate directly (used when testing).
+    const jump = Number(new URLSearchParams(window.location.search).get("level"));
+    if (jump > 1 && jump <= BOARDS.length) begin(jump - 1);
     active = true;
   });
   return () => {

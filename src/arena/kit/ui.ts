@@ -10,25 +10,36 @@ const CSS = `
 .arena-canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;}
 .ar-layer{position:absolute;inset:0;pointer-events:none;}
 .ar-layer > *{pointer-events:auto;}
-.ar-scrim{position:absolute;inset:0;background:rgba(10,8,35,.62);display:flex;align-items:center;justify-content:center;padding:12px;z-index:30;}
-.ar-card{background:linear-gradient(140deg,#1b2a42f2,#10172af5);border:1px solid #b4cfed59;border-radius:18px;box-sizing:border-box;overscroll-behavior:contain;touch-action:pan-y;
-  box-shadow:0 18px 50px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.25);padding:clamp(16px,3.5vmin,32px);max-width:min(760px,96vw);max-height:94%;overflow:auto;text-align:center;
-  backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);}
-.ar-card h2{font-size:clamp(22px,4.4vmin,40px);font-weight:800;line-height:1.05;letter-spacing:-.035em;margin:0 0 10px;}
-.ar-card p{font-size:clamp(14px,2.6vmin,19px);color:#d6e4f0;opacity:.9;margin:0 0 12px;line-height:1.35;white-space:pre-line;}
-.ar-grid{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;}
-.ar-btn{border:1px solid #ffffff34;border-radius:12px;color:#fff;font-family:inherit;font-weight:800;font-size:clamp(16px,3vmin,22px);line-height:1.1;padding:12px 20px;min-height:52px;min-width:140px;cursor:pointer;
-  box-shadow:inset 0 1px 0 #ffffff32,0 3px 9px #0003;touch-action:manipulation;}
-.ar-btn small{display:block;font-size:.66em;font-weight:700;opacity:.9;margin-top:3px;}
-.ar-btn:active{transform:translateY(3px);box-shadow:0 2px 0 rgba(0,0,0,.28),inset 0 2px 0 rgba(255,255,255,.35);}
+.ar-scrim{position:absolute;inset:0;background:radial-gradient(120% 90% at 50% 40%,rgba(22,18,62,.5),rgba(6,5,22,.82));display:flex;align-items:center;justify-content:center;padding:12px;z-index:30;
+  animation:ar-fade .22s ease-out both;}
+.ar-card{position:relative;background:linear-gradient(155deg,#22314ff0,#111930f7 55%,#0d1326fa);border:1px solid #c4dcff40;border-radius:26px;box-sizing:border-box;overscroll-behavior:contain;touch-action:pan-y;
+  box-shadow:0 26px 70px rgba(0,0,0,.55),0 0 0 1px #ffffff0d,inset 0 1px 0 rgba(255,255,255,.28);padding:clamp(18px,3.8vmin,34px);max-width:min(780px,96vw);max-height:94%;overflow:auto;text-align:center;
+  backdrop-filter:blur(18px) saturate(1.3);-webkit-backdrop-filter:blur(18px) saturate(1.3);animation:ar-pop .32s cubic-bezier(.2,1.25,.4,1) both;}
+.ar-card::before{content:"";position:absolute;left:14%;right:14%;top:0;height:3px;border-radius:0 0 6px 6px;background:linear-gradient(90deg,transparent,#8fd3ff,#c9a6ff,transparent);opacity:.85;}
+.ar-card h2{font-size:clamp(23px,4.6vmin,42px);font-weight:800;line-height:1.05;letter-spacing:-.035em;margin:2px 0 10px;text-shadow:0 2px 14px #0006;}
+.ar-card p{font-size:clamp(14px,2.6vmin,19px);color:#d6e4f0;opacity:.92;margin:0 0 14px;line-height:1.4;white-space:pre-line;}
+.ar-grid{display:flex;flex-wrap:wrap;gap:12px;justify-content:center;}
+.ar-btn{position:relative;overflow:hidden;border:1px solid #ffffff3d;border-radius:16px;color:#fff;font-family:inherit;font-weight:800;font-size:clamp(16px,3vmin,22px);line-height:1.1;padding:13px 22px;min-height:56px;min-width:148px;cursor:pointer;
+  background-image:linear-gradient(180deg,#ffffff38,#ffffff00 46%,#0000002e);background-blend-mode:overlay;
+  box-shadow:inset 0 1px 0 #ffffff4d,0 5px 0 #00000047,0 10px 20px #0000003d;touch-action:manipulation;transition:transform .09s ease-out,box-shadow .09s ease-out,filter .15s;
+  animation:ar-rise .34s cubic-bezier(.2,1.2,.4,1) both;}
+.ar-btn:nth-child(2){animation-delay:.04s}.ar-btn:nth-child(3){animation-delay:.08s}.ar-btn:nth-child(4){animation-delay:.12s}.ar-btn:nth-child(n+5){animation-delay:.16s}
+.ar-btn small{display:block;font-size:.64em;font-weight:700;opacity:.92;margin-top:4px;letter-spacing:.01em;}
+.ar-btn:active{transform:translateY(4px);box-shadow:inset 0 2px 0 rgba(255,255,255,.3),0 1px 0 #00000047;filter:brightness(1.12);}
 .ar-exit{position:absolute;left:max(10px,env(safe-area-inset-left));top:max(10px,env(safe-area-inset-top));z-index:32;border:1px solid rgba(255,255,255,.3);
-  background:#101c30df;color:#fff;font-family:inherit;font-weight:800;font-size:17px;line-height:1;border-radius:12px;padding:0 16px;height:46px;min-width:96px;cursor:pointer;
-  backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);}
+  background:linear-gradient(180deg,#1b2a47e6,#0e172be6);color:#fff;font-family:inherit;font-weight:800;font-size:17px;line-height:1;border-radius:14px;padding:0 16px;height:46px;min-width:96px;cursor:pointer;
+  box-shadow:inset 0 1px 0 #ffffff33,0 4px 12px #0005;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);transition:transform .09s;}
+.ar-exit:active{transform:scale(.95);}
 .ar-hud{position:absolute;display:flex;gap:8px;align-items:center;z-index:20;pointer-events:none;}
-.ar-chip{background:#101c30df;font-variant-numeric:tabular-nums;border:1px solid rgba(255,255,255,.22);border-radius:12px;padding:7px 14px;font-weight:800;font-size:clamp(13px,2.5vmin,19px);
-  white-space:nowrap;box-shadow:inset 0 1px 0 rgba(255,255,255,.2);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);}
-.ar-toast{position:absolute;left:50%;top:40%;transform:translate(-50%,-50%);font-weight:800;font-size:clamp(34px,9vmin,90px);z-index:22;pointer-events:none;
-  text-shadow:0 4px 18px rgba(0,0,0,.5);transition:opacity .25s, transform .25s;}
+.ar-chip{background:linear-gradient(180deg,#1b2a47e0,#0e172be0);font-variant-numeric:tabular-nums;border:1px solid rgba(255,255,255,.24);border-radius:14px;padding:8px 14px;font-weight:800;font-size:clamp(13px,2.5vmin,19px);
+  white-space:nowrap;box-shadow:inset 0 1px 0 rgba(255,255,255,.22),0 4px 12px #0004;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);transition:border-color .2s;}
+.ar-toast{position:absolute;left:50%;top:40%;transform:translate(-50%,-50%);font-weight:800;font-size:clamp(34px,9vmin,90px);z-index:22;pointer-events:none;letter-spacing:-.03em;
+  text-shadow:0 4px 18px rgba(0,0,0,.5),0 0 40px currentColor;transition:opacity .25s, transform .25s;animation:ar-toast .3s cubic-bezier(.2,1.5,.4,1) both;}
+@keyframes ar-fade{from{opacity:0}}
+@keyframes ar-pop{from{opacity:0;transform:translateY(14px) scale(.94)}}
+@keyframes ar-rise{from{opacity:0;transform:translateY(10px)}}
+@keyframes ar-toast{from{opacity:0;transform:translate(-50%,-40%) scale(.6)}}
+@media (prefers-reduced-motion:reduce){.ar-scrim,.ar-card,.ar-btn,.ar-toast{animation:none}}
 .ar-stick{position:absolute;border-radius:50%;background:rgba(255,255,255,.14);border:2px solid rgba(255,255,255,.35);z-index:15;touch-action:none;}
 .ar-stick .knob{position:absolute;left:50%;top:50%;width:46%;height:46%;margin:-23% 0 0 -23%;border-radius:50%;box-shadow:0 4px 10px rgba(0,0,0,.35),inset 0 2px 0 rgba(255,255,255,.45);}
 .ar-pad{position:absolute;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:800;z-index:15;touch-action:none;
@@ -67,7 +78,7 @@ export function showPicker<T>(root: HTMLElement, o: { title: string; subtitle?: 
     const grid = el("div", "ar-grid", "", card);
     for (const opt of o.options) {
       const b = el("button", "ar-btn", `${opt.label}${opt.sub ? `<small>${opt.sub}</small>` : ""}`, grid);
-      b.style.background = opt.color;
+      b.style.backgroundColor = opt.color;
       b.addEventListener("click", () => {
         scrim.remove();
         resolve(opt.value);
@@ -81,9 +92,9 @@ export function showGameOver(root: HTMLElement, o: { title: string; detail: stri
   const card = el("div", "ar-card", `<h2>${o.title}</h2><p>${o.detail}</p>`, scrim);
   const grid = el("div", "ar-grid", "", card);
   const again = el("button", "ar-btn", "↻ Play again", grid);
-  again.style.background = "#16a34a";
+  again.style.backgroundColor = "#16a34a";
   const menu = el("button", "ar-btn", "Menu", grid);
-  menu.style.background = "#6d5dfc";
+  menu.style.backgroundColor = "#6d5dfc";
   again.addEventListener("click", () => {
     scrim.remove();
     o.onAgain();

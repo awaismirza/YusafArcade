@@ -7,7 +7,7 @@
 // Start the site first: npx vite preview --port 4173 --strictPort
 const { chromium, devices } = require("playwright");
 
-const TILES = { Karts: [170, 214], Bombs: [480, 214], Hockey: [790, 214], Tanks: [170, 326], Golf: [480, 326], Relay: [790, 326], Tide: [170, 438], Prism: [480, 438], Moon: [790, 438] };
+const TILES = { Karts: [170, 198], Bombs: [480, 198], Hockey: [790, 198], Tanks: [170, 304], Golf: [480, 304], Relay: [790, 304], Tide: [170, 410], Prism: [480, 410], Moon: [790, 410] };
 
 (async () => {
   const args = process.argv.slice(2);

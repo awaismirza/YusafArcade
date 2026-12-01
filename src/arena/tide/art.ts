@@ -2,9 +2,14 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { addLights, labelSprite, mat } from "../kit/three";
 import { mulberry32 } from "../kit/math";
-import { PORT, REEFS, type WaterPoint } from "./rules";
+import type { Contract, Raft } from "./rules";
 
-export function harbour() {
+const SHADER_TAIL = `
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>`;
+
+/** The scene, its lights and the animated sea. The same sea is reused by every contract. */
+export function sea() {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x307e8c);
   const sun = addLights(scene, { sun: 0xffe6be, hemiSky: 0xeaffff, hemiGround: 0x7293a2 });
@@ -12,25 +17,32 @@ export function harbour() {
   const water = new THREE.ShaderMaterial({
     uniforms: {
       clock: { value: 0 },
+      // The ripples run with the tide, so the water itself shows which way it is pushing.
+      tide: { value: new THREE.Vector2(1, 0) },
       deep: { value: new THREE.Color(0x17667a) },
       inlet: { value: new THREE.Color(0x40aaad) },
       crest: { value: new THREE.Color(0x8fd1c6) },
     },
     vertexShader: `varying vec2 sea; void main(){ vec4 p=modelMatrix*vec4(position,1.); sea=p.xz; gl_Position=projectionMatrix*viewMatrix*p; }`,
-    fragmentShader: `varying vec2 sea; uniform float clock; uniform vec3 deep,inlet,crest;
+    fragmentShader: `varying vec2 sea; uniform float clock; uniform vec2 tide; uniform vec3 deep,inlet,crest;
       void main(){
         float bank=sin(sea.x*.23+sin(sea.y*.22)*2.)*.22+cos(sea.y*.37-sea.x*.15)*.19+.49;
-        float ripple=sin(sea.y*8.+sea.x*.78+sin(sea.x*1.1+clock*.36)*1.45-clock*1.6);
-        float fleck=smoothstep(.93,1.,ripple)*smoothstep(.52,.95,sin(sea.x*1.6+sin(sea.y*1.3)-clock*.42))*.38;
-        gl_FragColor=vec4(mix(mix(deep,inlet,bank),crest,fleck),1.);
-        #include <tonemapping_fragment>
-        #include <colorspace_fragment>
+        float along=dot(sea,tide), across=dot(sea,vec2(-tide.y,tide.x));
+        float ripple=sin(along*8.+across*.78+sin(across*1.1+clock*.36)*1.45-clock*1.6);
+        float fleck=smoothstep(.93,1.,ripple)*smoothstep(.52,.95,sin(across*1.6+sin(along*1.3)-clock*.42))*.38;
+        gl_FragColor=vec4(mix(mix(deep,inlet,bank),crest,fleck),1.);${SHADER_TAIL}
       }`,
   });
   const ocean = new THREE.Mesh(new THREE.PlaneGeometry(130, 100), water);
   ocean.rotation.x = -Math.PI / 2;
   scene.add(ocean);
+  return { scene, water };
+}
 
+/** Everything that belongs to one contract: islands, lighthouse, quay, harbour ring and whirlpools. */
+export function chart(c: Contract) {
+  const group = new THREE.Group();
+  const PORT = c.port;
   // All stationary pieces share one draw call, including the rocks, cottages and quay.
   const pieces: THREE.BufferGeometry[] = [];
   const transform = new THREE.Object3D(),
@@ -89,13 +101,13 @@ export function harbour() {
     }
   };
   const newPine = new THREE.ConeGeometry(1, 1, 6);
-  REEFS.forEach((r, i) => island(r.x, r.z, r.r, i === 0));
+  c.reefs.forEach((r, i) => island(r.x, r.z, r.r, i === 0));
   island(-16, -6.7, 3, false);
   island(16, 7.6, 2.7, false);
   island(4.7, -11, 2.6, true);
   // A striped harbour light, its lantern room and a roofed keeper's cottage.
-  const bx = REEFS[0].x,
-    bz = REEFS[0].z;
+  const bx = c.reefs[0].x,
+    bz = c.reefs[0].z;
   const tower = new THREE.CylinderGeometry(0.8, 1, 1, 12);
   part(tower, 0xf8ebcd, bx, 0.95, bz, 0.53, 1.2, 0.53);
   part(tower, 0xce4e37, bx, 1.78, bz, 0.44, 0.55, 0.44);
@@ -111,11 +123,14 @@ export function harbour() {
   cottage(bx - 0.72, bz + 0.1);
   cottage(4.7, -11);
   cottage(5.9, -10.7);
-  for (let i = 0; i < 13; i++) part(box, i % 2 ? 0xbc895e : 0xd29c71, -11.65, 0.29, 1.72 + i * 0.25, 0.78, 0.16, 0.215);
-  for (let i = 0; i < 4; i++) part(cylinder, 0x6b5147, -11.99, 0.25, 1.72 + i * 0.98, 0.1, 0.85, 0.1);
+  // The quay runs from the lighthouse rock towards the harbour ring.
+  const side = Math.sign(PORT.x - bx) || 1,
+    qx = PORT.x - 1.65 * side;
+  for (let i = 0; i < 9; i++) part(box, i % 2 ? 0xbc895e : 0xd29c71, qx, 0.29, PORT.z - 1.1 + i * 0.25, 0.78, 0.16, 0.215);
+  for (let i = 0; i < 3; i++) part(cylinder, 0x6b5147, qx - 0.34 * side, 0.25, PORT.z - 1.1 + i * 0.98, 0.1, 0.85, 0.1);
   for (let i = 0; i < 7; i++) part(box, 0xb3ddd1, PORT.x - 1.22 + i * 0.4, 0.025, PORT.z + 1.42, 0.22, 0.018, 0.05);
   for (let i = 0; i < 2; i++) {
-    const x = PORT.x + 1.35,
+    const x = PORT.x + 1.35 * side,
       z = PORT.z + (i ? 1.2 : -1.2);
     part(cylinder, 0xdd5842, x, 0.19, z, 0.16, 0.39, 0.16);
     part(cylinder, 0xffedcb, x, 0.46, z, 0.1, 0.18, 0.1);
@@ -124,7 +139,7 @@ export function harbour() {
   for (let i = -13; i <= 13; i += 2) for (const z of [-7.6, 7.6]) part(box, 0x82b9ad, i, 0.018, z, 0.46, 0.02, 0.055);
   for (let i = -6; i <= 6; i += 2) for (const x of [-13.9, 13.9]) part(box, 0x82b9ad, x, 0.018, i, 0.055, 0.02, 0.46);
   const joined = mergeGeometries(pieces)!;
-  scene.add(new THREE.Mesh(joined, mat(0xffffff, { vertexColors: true, flatShading: true })));
+  group.add(new THREE.Mesh(joined, mat(0xffffff, { vertexColors: true, flatShading: true })));
   [...pieces, box, cylinder, rock, roof, newPine, tower].forEach((g) => g.dispose());
   const dockRing = new THREE.Mesh(
     new THREE.RingGeometry(1.3, 1.42, 40),
@@ -132,11 +147,11 @@ export function harbour() {
   );
   dockRing.rotation.x = -Math.PI / 2;
   dockRing.position.set(PORT.x, 0.045, PORT.z);
-  scene.add(dockRing);
+  group.add(dockRing);
   const portLabel = labelSprite("HARBOUR", "#efffdd", "#205950");
   portLabel.position.set(PORT.x, 1.05, PORT.z + 1.15);
   portLabel.scale.set(2.55, 0.64, 1);
-  scene.add(portLabel);
+  group.add(portLabel);
   const light = new THREE.Group();
   const beam = new THREE.Mesh(
     new THREE.ConeGeometry(0.72, 5, 12, 1, true),
@@ -146,8 +161,114 @@ export function harbour() {
   beam.position.x = 2.5;
   light.position.set(bx, 2.95, bz);
   light.add(beam);
-  scene.add(light);
-  return { scene, water, dockRing, portLabel, light };
+  group.add(light);
+
+  // A whirlpool is a dark eye with three foam arms; the app spins it.
+  const pools = c.whirlpools.map((w) => {
+    const pool = new THREE.Group();
+    const eye = new THREE.Mesh(new THREE.CircleGeometry(w.r, 28), new THREE.MeshBasicMaterial({ color: 0x0c4a5e, transparent: true, opacity: 0.5, depthWrite: false }));
+    const arms: THREE.BufferGeometry[] = [];
+    for (let i = 0; i < 6; i++) {
+      const at = w.r * (0.24 + (i % 3) * 0.26);
+      arms.push(new THREE.RingGeometry(at, at + 0.09 + (i % 3) * 0.03, 20, 1, i * 2.2, 1.5));
+    }
+    arms.push(new THREE.RingGeometry(w.r - 0.07, w.r, 40));
+    const foam = new THREE.Mesh(mergeGeometries(arms)!, new THREE.MeshBasicMaterial({ color: 0xd9f5ec, transparent: true, opacity: 0.75, depthWrite: false }));
+    arms.forEach((g) => g.dispose());
+    foam.position.z = 0.01;
+    pool.add(eye, foam);
+    pool.rotation.x = -Math.PI / 2;
+    pool.position.set(w.x, 0.03, w.z);
+    group.add(pool);
+    return pool;
+  });
+  return { group, dockRing, portLabel, light, pools };
+}
+
+/**
+ * Fog or darkness drawn over the whole sea in one pass. Holes are cut for what the crew can see: the water
+ * round the tug, its searchlight, the harbour lamps and the SOS flares.
+ */
+export function veil() {
+  const uniforms = {
+    clock: { value: 0 },
+    tint: { value: new THREE.Color(0xd3dfdf) },
+    dark: { value: 0 },
+    boat: { value: new THREE.Vector2() },
+    heading: { value: 0 },
+    sight: { value: 5 },
+    beam: { value: 0 },
+    port: { value: new THREE.Vector2() },
+    flares: { value: [0, 1, 2, 3, 4].map(() => new THREE.Vector3()) },
+  };
+  const mesh = new THREE.Mesh(
+    new THREE.PlaneGeometry(130, 100),
+    new THREE.ShaderMaterial({
+      uniforms,
+      transparent: true,
+      depthTest: false,
+      depthWrite: false,
+      vertexShader: `varying vec2 sea; void main(){ vec4 p=modelMatrix*vec4(position,1.); sea=p.xz; gl_Position=projectionMatrix*viewMatrix*p; }`,
+      fragmentShader: `varying vec2 sea; uniform float clock,dark,heading,sight,beam; uniform vec3 tint; uniform vec2 boat,port; uniform vec3 flares[5];
+      void main(){
+        float lit=1.-smoothstep(sight*.55,sight,distance(sea,boat));
+        lit=max(lit,1.-smoothstep(1.7,3.3,distance(sea,port)));
+        if(beam>0.){
+          vec2 d=sea-boat, f=vec2(sin(heading),cos(heading));
+          float along=dot(d,f), side=abs(dot(d,vec2(f.y,-f.x)));
+          lit=max(lit,smoothstep(0.,1.5,along)*(1.-smoothstep(beam*.72,beam,along))*(1.-smoothstep(along*.3,along*.3+.9,side)));
+        }
+        for(int i=0;i<5;i++){
+          float pulse=.72+.28*sin(clock*5.+float(i)*2.1);
+          lit=max(lit,(1.-smoothstep(.45,1.5,distance(sea,flares[i].xy)))*pulse*flares[i].z);
+        }
+        float drift=.94+.06*sin(sea.x*.5+clock*.3)*sin(sea.y*.7-clock*.2);
+        gl_FragColor=vec4(tint,dark*drift*(1.-lit));${SHADER_TAIL}
+      }`,
+    }),
+  );
+  mesh.rotation.x = -Math.PI / 2;
+  mesh.position.y = 0.1;
+  mesh.renderOrder = 20;
+  mesh.visible = false;
+  return { mesh, uniforms };
+}
+
+/** Foam blobs for the wake and for splashes: one instanced draw call. */
+export function spray(count = 56) {
+  const geo = new THREE.CircleGeometry(1, 8);
+  geo.rotateX(-Math.PI / 2);
+  const mesh = new THREE.InstancedMesh(geo, new THREE.MeshBasicMaterial({ color: 0xe2f6ee, transparent: true, opacity: 0.6, depthWrite: false }), count);
+  mesh.frustumCulled = false;
+  const bits = Array.from({ length: count }, () => ({ x: 0, z: 0, vx: 0, vz: 0, age: 1, life: 1, size: 0 }));
+  const pose = new THREE.Object3D();
+  let next = 0;
+  return {
+    mesh,
+    emit(x: number, z: number, vx: number, vz: number, size: number, life: number) {
+      Object.assign(bits[next], { x, z, vx, vz, size, life, age: 0 });
+      next = (next + 1) % count;
+    },
+    update(dt: number) {
+      bits.forEach((b, i) => {
+        if (b.age < b.life) {
+          b.age += dt;
+          b.x += b.vx * dt;
+          b.z += b.vz * dt;
+          b.vx *= 1 - 2 * dt;
+          b.vz *= 1 - 2 * dt;
+        }
+        // Foam spreads out, then thins away.
+        const k = Math.min(1, b.age / b.life);
+        const s = b.size * (0.45 + k) * Math.min(1, (1 - k) * 2.2);
+        pose.position.set(b.x, 0.05, b.z);
+        pose.scale.set(s, 1, s);
+        pose.updateMatrix();
+        mesh.setMatrixAt(i, pose.matrix);
+      });
+      mesh.instanceMatrix.needsUpdate = true;
+    },
+  };
 }
 
 export function boat() {
@@ -179,26 +300,28 @@ export function boat() {
   add(box, 0xf8903b, 0, 0.83, 0.1, 0.79, 0.11, 0.76);
   add(stack, 0x244451, -0.12, 0.68, -0.42, 0.14, 0.66, 0.14);
   add(stack, 0xffd09c, -0.12, 0.92, -0.42, 0.145, 0.1, 0.145);
-  const rope = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.045, 0.78), mat(0xffcf79));
-  rope.position.set(0, 0.16, -1.13);
-  group.add(rope);
-  const foam = new THREE.Group();
-  const foamColor = new THREE.MeshBasicMaterial({ color: 0xc9e9d6, transparent: true, opacity: 0.72 });
-  const streak = new THREE.SphereGeometry(1, 6, 4);
-  for (const side of [-1, 1]) {
-    for (let i = 0; i < 3; i++) {
-      const ripple = new THREE.Mesh(streak, foamColor);
-      ripple.position.set(side * (0.35 + i * 0.26), 0.065, -0.55 - i * 0.59);
-      ripple.scale.set(0.06 + i * 0.018, 0.025, 0.3);
-      ripple.rotation.y = -side * 0.4;
-      foam.add(ripple);
-    }
-  }
-  group.add(foam);
-  return { group, rope, foam };
+  // The searchlight lamp on the wheelhouse roof.
+  const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 6), new THREE.MeshBasicMaterial({ color: 0xfff3c4 }));
+  lamp.position.set(0, 0.95, 0.4);
+  group.add(lamp);
+  // The tow rope lives in the scene: the app stretches it from the stern to the raft.
+  const rope = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 1), mat(0xffcf79));
+  rope.visible = false;
+  // A chevron that circles the tug and points at the next place to go.
+  const tip = new THREE.Shape();
+  tip.moveTo(0, 0.34);
+  tip.lineTo(0.26, -0.16);
+  tip.lineTo(0, -0.04);
+  tip.lineTo(-0.26, -0.16);
+  tip.closePath();
+  const pointerGeo = new THREE.ShapeGeometry(tip);
+  pointerGeo.rotateX(Math.PI / 2);
+  const pointer = new THREE.Mesh(pointerGeo, new THREE.MeshBasicMaterial({ color: 0xfff1a8, side: THREE.DoubleSide, transparent: true, opacity: 0.9, depthTest: false }));
+  pointer.renderOrder = 21;
+  return { group, rope, pointer };
 }
 
-export function raft(point: WaterPoint) {
+export function raft(point: Raft) {
   const group = new THREE.Group();
   const ring = new THREE.Mesh(new THREE.TorusGeometry(0.45, 0.12, 6, 16), mat(0xff7e2d));
   ring.rotation.x = Math.PI / 2;
@@ -217,6 +340,14 @@ export function raft(point: WaterPoint) {
   label.position.y = 1.55;
   label.scale.set(1.55, 0.49, 1);
   group.add(label);
+  // A raft that is sinking wears a red ring that closes in as its time runs out.
+  let fuse: THREE.Mesh | null = null;
+  if (point.fuse) {
+    fuse = new THREE.Mesh(new THREE.RingGeometry(0.86, 1, 28), new THREE.MeshBasicMaterial({ color: 0xff5a4d, transparent: true, opacity: 0.85, depthWrite: false, side: THREE.DoubleSide }));
+    fuse.rotation.x = -Math.PI / 2;
+    fuse.position.y = 0.14;
+    group.add(fuse);
+  }
   group.position.set(point.x, 0, point.z);
-  return { group, label };
+  return { group, label, fuse };
 }

@@ -1,0 +1,35 @@
+.sky-relay .relay-radio{position:absolute;left:50%;bottom:max(12px,env(safe-area-inset-bottom));transform:translateX(-50%);z-index:20;pointer-events:none;max-width:46vw;white-space:normal;text-align:center}
+.sky-relay .relay-radio kbd{font:inherit;background:#ffffff24;border:1px solid #ffffff40;border-radius:6px;padding:0 5px}
+.sky-relay .relay-speed{position:absolute;right:max(12px,env(safe-area-inset-right));bottom:max(12px,env(safe-area-inset-bottom));z-index:20;pointer-events:none;display:flex;flex-direction:column;gap:5px;align-items:stretch;min-width:clamp(120px,24vmin,190px)}
+.sky-relay .relay-speed span{display:flex;justify-content:space-between;gap:10px;font-size:.82em}
+.sky-relay .relay-bar{position:relative;height:12px;border-radius:6px;background:#ffffff26;overflow:hidden}
+.sky-relay .relay-bar i{display:block;height:100%;border-radius:6px;background:#5eead4;transition:background .15s}
+.sky-relay .relay-bar::after{content:"";position:absolute;left:0;top:0;bottom:0;width:var(--stall,20%);background:repeating-linear-gradient(135deg,#ef444499 0 4px,transparent 4px 8px)}
+.sky-relay .relay-speed.stall{border-color:#ef4444;animation:relay-blink .35s steps(2) infinite}
+.sky-relay .relay-speed.stall .relay-bar i{background:#ef4444}
+.sky-relay .relay-speed.boost .relay-bar i{background:#7df9ff;box-shadow:0 0 10px #7df9ff}
+.sky-relay .relay-warn{position:absolute;left:50%;top:max(64px,calc(env(safe-area-inset-top) + 64px));transform:translateX(-50%);z-index:20;pointer-events:none;border-color:#fbbf24;color:#fde68a}
+.sky-relay .relay-flash{position:absolute;inset:0;z-index:18;pointer-events:none;opacity:0;transition:opacity .45s ease-out}
+.sky-relay .relay-card{max-width:min(560px,94vw)}
+.sky-relay .relay-medal{font-size:clamp(46px,11vmin,84px);line-height:1}
+.sky-relay .relay-time{font-size:clamp(30px,7vmin,54px);font-weight:800;font-variant-numeric:tabular-nums;letter-spacing:-.03em;margin:2px 0 10px}
+.sky-relay .relay-ladder{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:0 0 12px}
+.sky-relay .relay-ladder div{border:1px solid #ffffff30;border-radius:12px;padding:6px 4px;font-weight:800;font-size:clamp(13px,2.5vmin,17px);opacity:.5}
+.sky-relay .relay-ladder div.got{opacity:1;background:#ffffff1a;border-color:#facc15}
+.sky-relay .relay-ladder small{display:block;font-weight:700;opacity:.85}
+.sky-relay .relay-stats{display:flex;flex-wrap:wrap;justify-content:center;gap:6px 8px;margin:0 0 14px}
+.sky-relay .relay-stats .ar-chip{font-size:clamp(12px,2.3vmin,16px)}
+@keyframes relay-blink{50%{opacity:.55}}
+@media (max-height:480px){
+.sky-relay .relay-card{max-width:96vw;padding:10px 14px}
+.sky-relay .relay-head{display:flex;align-items:center;justify-content:center;gap:12px}
+.sky-relay .relay-head h2,.sky-relay .relay-time{margin:0;font-size:24px}
+.sky-relay .relay-medal{font-size:30px}
+.sky-relay .relay-ladder{margin:6px 0}
+.sky-relay .relay-ladder div{padding:3px 4px}
+.sky-relay .relay-ladder small{display:inline;margin-left:6px}
+.sky-relay .relay-stats{margin:0 0 8px;gap:4px 6px}
+.sky-relay .relay-stats .ar-chip{padding:3px 9px}
+.sky-relay .relay-card .ar-btn{min-height:46px;padding:6px 14px;min-width:0}
+.sky-relay .relay-card .ar-btn small{display:none}
+}
