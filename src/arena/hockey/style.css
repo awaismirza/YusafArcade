@@ -16,3 +16,10 @@
 .hockey-root .hk-ladder span.done{background:rgba(34,197,94,.35)}
 .hockey-root .hk-ladder span.now{outline:2px solid #facc15}
 .hockey-root .ar-card.jx-card{min-width:min(400px,92vw)}
+.hockey-root .hk-board.p0{right:max(6px,env(safe-area-inset-right));transform:translateY(-50%) rotate(-90deg)}
+.hockey-root .hk-board.p1{left:max(6px,env(safe-area-inset-left));transform:translateY(-50%) rotate(90deg)}
+/* On a squarer screen (iPad) the table fills the width, so the scoreboards lie flat in the band under it. */
+@media (max-aspect-ratio:17/10){
+.hockey-root .hk-board{top:auto;bottom:max(8px,env(safe-area-inset-bottom))}
+.hockey-root .hk-board.p0,.hockey-root .hk-board.p1{transform:none}
+}

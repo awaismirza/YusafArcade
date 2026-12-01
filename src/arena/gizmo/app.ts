@@ -166,7 +166,7 @@ export function start(onExit: () => void): () => void {
   const undoBtn = btn("gz-undo", "↶<small>Undo</small>", "Undo", () => undo());
   const clearBtn = btn("gz-clear", "✕<small>Clear</small>", "Clear all parts", () => clearAll());
   const hintBtn = btn("gz-hint", "💡<small>Hint</small>", "Show a hint", () => showHint());
-  btn("gz-levels", "☰<small>Levels</small>", "Choose a level", () => openSelect());
+  btn("gz-lvls", `<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z" fill="currentColor"/></svg><small>Levels</small>`, "Choose a level", () => openSelect());
 
   // ---------- state ----------
   const progress = loadProgress();

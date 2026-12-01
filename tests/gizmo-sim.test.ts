@@ -134,8 +134,8 @@ check("dominoes stand still, then topple in a chain", () => {
 check("a heavy ball on a seesaw throws a light ball up", () => {
   const w = world();
   addPart(w, { k: "seesaw", x: 10, y: 1.5, r: 1 }, 0); // right end down
-  addPart(w, { k: "ball", x: 12.2, y: 1.2 }, 1);
-  addPart(w, { k: "heavy", x: 7.7, y: 7 }, 2);
+  addPart(w, { k: "ball", x: 12, y: 1.15 }, 1);
+  addPart(w, { k: "heavy", x: 8.3, y: 11.5 }, 2);
   let top = 0;
   const light = w.bodies[w.bodies.length - 2];
   run(w, 2.5, () => {

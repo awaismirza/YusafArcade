@@ -222,7 +222,7 @@ export const LEVELS: Level[] = [
     ],
     tray: { tramp: 1, magnet: 1, fan: 1, ramp: 1 },
     par: 2,
-    stars: [[4, 8], [13, 4]],
+    stars: [[4.5, 5.6], [13, 4]],
     hint: { k: "magnet", x: 16.5, y: 2 },
   },
   {

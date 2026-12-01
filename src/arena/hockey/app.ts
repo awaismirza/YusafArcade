@@ -220,14 +220,8 @@ export function start(onExit: () => void): () => void {
 
   // Scoreboards at each end, turned to face the player sitting there.
   const boards = [0, 1].map((p) => {
-    const b = el("div", "ar-chip hk-board", "", root);
-    Object.assign(b.style, {
-      [p === 0 ? "right" : "left"]: "max(6px, env(safe-area-inset-right))",
-      transform: `translateY(-50%) rotate(${p === 0 ? -90 : 90}deg)`,
-      transformOrigin: "center",
-      borderColor: PLAYER_COLORS[p],
-      color: PLAYER_COLORS[p],
-    });
+    const b = el("div", `ar-chip hk-board p${p}`, "", root);
+    Object.assign(b.style, { borderColor: PLAYER_COLORS[p], color: PLAYER_COLORS[p] });
     return b;
   });
   const top = hud(root, { left: "50%", top: "max(10px, env(safe-area-inset-top))" }, true);
@@ -375,7 +369,7 @@ export function start(onExit: () => void): () => void {
     }
     closeCard = resultCard(root, {
       title,
-      html: `${head}<div class="hk-note">${arena.icon} ${arena.name}${vsAi ? ` · ${AI_LEVELS[mode.ai!]} computer${won ? "" : " · so close, try again!"}` : " · 2 players"}</div>`,
+      html: `${head}<div class="hk-note">${arena.icon} ${arena.name}${vsAi ? ` · ${AI_LEVELS[mode.ai!]} computer${won ? "" : " · have another go!"}` : " · 2 players"}</div>`,
       buttons: [{ label: "↻ Play again", color: "#16a34a", onClick: startMatch }, pickBtn, menuBtn],
     });
   };
