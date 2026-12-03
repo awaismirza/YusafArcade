@@ -201,9 +201,9 @@ export class MenuScene extends Phaser.Scene {
       const inRow = Math.min(3, visible.length - rowStart);
       const x = GAME_WIDTH / 2 + ((i % 3) - (inRow - 1) / 2) * 310;
       const y = names ? 198 + Math.floor(i / 3) * 106 : 214 + Math.floor(i / 3) * 112;
-      const frame = i + page * 9 - (games === BOARD && key === "Babytula" ? 1 : 0);
-      // Games newer than the illustrated cover sheet get a plain colour card.
-      if (key !== "Bhabhi" && frame < frames) this.makeCoverCard(x, y, atlas, frame, title, sub, key);
+      const frame = games === BOARD && key === "Bhabhi" ? 5 : i + page * 9 - (games === BOARD && key === "Babytula" ? 1 : 0);
+      // A game whose cover is not on the sheet yet gets a plain colour card.
+      if (frame < frames) this.makeCoverCard(x, y, atlas, frame, title, sub, key);
       else this.makePlayButton(x, y, title, sub, color, () => this.scene.start(key));
     });
   }
