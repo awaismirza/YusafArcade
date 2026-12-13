@@ -29,12 +29,13 @@ export const LEVELS: Level[] = [
     bolts: [{ x: 4, y: -2.5 }, { x: 13, y: -2.5 }],
   },
   {
-    name: "Bolt Trail", world: 0, par: 12,
+    name: "Bolt Trail", world: 0, par: 14,
     hint: "Swing low to scoop the bolts.",
-    start: on(-4, 0), goal: gate(37, -2),
-    blocks: [P(-10, 0, 0), P(13, 16, -3, undefined, 12), P(29, 44, -2)],
-    anchors: [{ x: 5, y: 6 }, { x: 15, y: 7 }, { x: 23, y: 6 }],
-    bolts: [{ x: 5, y: -2 }, { x: 19, y: 3 }, { x: 23, y: -1.5 }],
+    start: on(-4, 0), goal: gate(32, -2),
+    // Softer than before: shorter gaps, normal mid ledge (no tall wall), bolts on the swing arcs.
+    blocks: [P(-10, 0, 0), P(11, 17, -2.5), P(25, 40, -2)],
+    anchors: [{ x: 5, y: 6 }, { x: 14, y: 6.5 }, { x: 21, y: 6 }],
+    bolts: [{ x: 5, y: -2 }, { x: 14, y: -1 }, { x: 21, y: -1.5 }],
   },
   {
     name: "Long Drop", world: 0, par: 16,
