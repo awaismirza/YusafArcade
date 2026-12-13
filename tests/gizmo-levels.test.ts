@@ -1,7 +1,8 @@
 /** Gizmo Lab levels: every machine is well formed, unsolved when empty, solvable, and not pixel-perfect. Run with: npm test -- gizmo */
 import assert from "node:assert/strict";
 import { LEVELS, WORLDS } from "../src/arena/gizmo/levels";
-import { BOARD_H, BOARD_W, buildWorld, canPlace, footprint, Kind, PARTS, Placed, play, SNAP } from "../src/arena/gizmo/parts";
+import { BOARD_H, BOARD_W, buildWorld, canPlace, footprint, Kind, PARTS, play, SNAP } from "../src/arena/gizmo/parts";
+import { SOLUTIONS } from "./gizmo-solutions";
 
 let passed = 0;
 const check = (name: string, fn: () => void): void => {
@@ -10,42 +11,31 @@ const check = (name: string, fn: () => void): void => {
   console.log(`PASS  ${name}`);
 };
 
-/** Reference machines, one per level. Players never see these (the hint shows one part of each). */
-const SOLUTIONS: Placed[][] = [
-  [{ k: "ramp", x: 3, y: 6.5, r: 7 }],
-  [{ k: "tramp", x: 2.5, y: 1.5, r: 7 }],
-  [{ k: "ramp", x: 17, y: 8.5, r: 1 }, { k: "ramp", x: 6, y: 3, r: 1 }],
-  [{ k: "spring", x: 3, y: 1, r: 1 }],
-  [{ k: "ramp", x: 4, y: 8, r: 7 }, { k: "tramp", x: 8, y: 4, r: 7 }],
-  [{ k: "tramp", x: 9, y: 2.5, r: 0 }],
-  [{ k: "fan", x: 8.5, y: 4.5, r: 0 }],
-  [{ k: "belt", x: 3.5, y: 4.5, r: 0 }],
-  [{ k: "ramp", x: 4.5, y: 9, r: 7 }],
-  [{ k: "domino", x: 10, y: 0.75 }, { k: "domino", x: 11, y: 0.75 }, { k: "domino", x: 12, y: 0.75 }],
-  [{ k: "fan", x: 1, y: 2.5, r: 0 }, { k: "pin", x: 11.5, y: 7, r: 0 }],
-  [{ k: "belt", x: 4, y: 7.5, r: 0 }, { k: "domino", x: 12, y: 8 }],
-  [{ k: "magnet", x: 16, y: 2, r: 0 }],
-  [{ k: "portal", x: 16, y: 10.5 }],
-  [{ k: "ramp", x: 2.5, y: 8, r: 7 }],
-  [{ k: "ramp", x: 7.5, y: 3.5, r: 1 }],
-  [{ k: "fan", x: 8, y: 6, r: 0 }, { k: "ramp", x: 2, y: 9, r: 7 }],
-  [{ k: "tramp", x: 8, y: 5.5, r: 7 }],
-  [{ k: "magnet", x: 16.5, y: 2 }, { k: "tramp", x: 2, y: 4.5, r: 6 }],
-  [{ k: "fan", x: 1, y: 2.5, r: 0 }, { k: "fan", x: 9, y: 7.5, r: 0 }, { k: "pin", x: 18, y: 9.5, r: 0 }],
-  [{ k: "portal", x: 8.5, y: 5.5 }],
-  [{ k: "beam", x: 12.5, y: 9, r: 1 }, { k: "ramp", x: 8, y: 7.5, r: 0 }],
-  [{ k: "tramp", x: 2, y: 4, r: 7 }],
-  [{ k: "ramp", x: 2.5, y: 8, r: 7 }, { k: "tramp", x: 15.5, y: 2, r: 0 }],
-];
-
 const GOAL_PART: Record<string, Kind[]> = { basket: ["basket"], pop: ["balloon"], button: ["button"], lamp: ["lamp"] };
 const name = (i: number): string => `L${i + 1} ${LEVELS[i].name}`;
 
-check("24 levels in four worlds of six", () => {
-  assert.equal(LEVELS.length, 24);
-  assert.deepEqual(WORLDS.map((w) => w.from), [0, 6, 12, 18]);
+check("84 levels in fourteen worlds of six", () => {
+  assert.equal(LEVELS.length, 84);
+  assert.equal(WORLDS.length, 14);
+  assert.deepEqual(WORLDS.map((w) => w.from), [0, 6, 12, 18, 24, 30, 36, 42, 48, 54, 60, 66, 72, 78]);
   assert.equal(SOLUTIONS.length, LEVELS.length);
   assert.equal(new Set(LEVELS.map((l) => l.name)).size, LEVELS.length, "names are unique");
+});
+
+check("original four worlds are unchanged at the front", () => {
+  assert.deepEqual(
+    LEVELS.slice(0, 24).map((l) => l.name),
+    [
+      "First Roll", "Boing Over", "Zig Zag", "Spring Step", "Press Play", "Long Jump",
+      "Breeze", "Belt Drive", "Catapult", "Domino Run", "Pop!", "Chain Reaction",
+      "Magnet Pull", "Portal Hop", "Trapdoor", "Hammer Time", "Going Up", "Clockwork",
+      "Switchback", "Balloon Run", "Portal Catapult", "Heavy Lifting", "Bounce House", "Grand Machine",
+    ],
+  );
+  assert.deepEqual(
+    WORLDS.slice(0, 4).map((w) => w.name),
+    ["Ramp Street", "Wind & Wheels", "Gadget Garage", "Grand Machines"],
+  );
 });
 
 check("every level is well formed", () => {
@@ -81,7 +71,8 @@ check("difficulty rises: each world asks more than the one before", () => {
   for (let i = 1; i < per.length; i++) assert.ok(per[i] > per[i - 1], `world ${i + 1} (${per[i].toFixed(1)}) busier than world ${i} (${per[i - 1].toFixed(1)})`);
   assert.deepEqual(Object.keys(LEVELS[0].tray), ["ramp"], "level 1 needs only one ramp");
   assert.equal(LEVELS[0].tray.ramp, 1);
-  const decoys = LEVELS.slice(18).filter((L, j) => Object.values(L.tray).reduce((a, b) => a + (b ?? 0), 0) > SOLUTIONS[18 + j].length);
+  const lastFrom = WORLDS[WORLDS.length - 1].from;
+  const decoys = LEVELS.slice(lastFrom).filter((L, j) => Object.values(L.tray).reduce((a, b) => a + (b ?? 0), 0) > SOLUTIONS[lastFrom + j].length);
   assert.equal(decoys.length, 6, "every final-world level offers decoy parts");
 });
 
@@ -107,7 +98,7 @@ check("every reference machine works, fits the tray, meets par and earns all thr
 });
 
 check("the same machine gives the same result every time, whatever order it was built in", () => {
-  for (const i of [9, 16, 23]) {
+  for (const i of [9, 16, 23, 40, 70, 83]) {
     const a = play(LEVELS[i], SOLUTIONS[i]);
     const b = play(LEVELS[i], [...SOLUTIONS[i]].reverse());
     assert.deepEqual(a, b, `${name(i)} is deterministic`);
