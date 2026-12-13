@@ -255,7 +255,8 @@ export function start(onExit: () => void): () => void {
     scene.add(fill);
     const ambient = new THREE.AmbientLight(0x94a3b8, 0.55);
     scene.add(ambient);
-    view = buildLevel(scene, world.level);
+    // touch flag only trims forest instance counts — controls stay in this file for the controls worker.
+    view = buildLevel(scene, world.level, { touch: !shell.desktop });
     camera.add(view.gun);
     if (!camera.parent) scene.add(camera);
     mountPads();
