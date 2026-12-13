@@ -90,6 +90,7 @@ const ARENA: Entry[] = [
   ["Orbit Slingshot", "Bend your path with gravity", 0x3b2f7a, "Orbit"],
   ["Swing Circuit", "Rope, swing and release", 0x1f7a5c, "Swing"],
   ["Gizmo Lab", "Build a chain reaction machine", 0x9a4a2f, "Gizmo"],
+  ["Aurora Breach", "FPS campaign · seal the rift cores", 0x0284c7, "Breach"],
 ];
 
 const TABS: { name: string; note: string; games: Entry[] }[] = [

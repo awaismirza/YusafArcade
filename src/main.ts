@@ -34,7 +34,7 @@ import { SlideScene } from "./scenes/SlideScene";
 import { SudokuScene } from "./scenes/SudokuScene";
 import { WorldScene } from "./scenes/WorldScene";
 import { SolarScene } from "./scenes/SolarScene";
-import { BombsScene, GolfScene, HockeyScene, KartsScene, TanksScene, RelayScene, TideScene, PrismScene, MoonScene, MarbleScene, SpanScene, OrbitScene, SwingScene, GizmoScene } from "./scenes/ArenaScenes";
+import { BombsScene, GolfScene, HockeyScene, KartsScene, TanksScene, RelayScene, TideScene, PrismScene, MoonScene, MarbleScene, SpanScene, OrbitScene, SwingScene, GizmoScene, BreachScene } from "./scenes/ArenaScenes";
 import { BhabhiScene } from "./scenes/BhabhiScene";
 import { BabytulaScene } from "./scenes/BabytulaScene";
 import { CheckersScene } from "./scenes/CheckersScene";
@@ -89,7 +89,7 @@ const config: Phaser.Types.Core.GameConfig = {
       debug: false,
     },
   },
-  scene: [BootScene, MenuScene, GameScene, GameOverScene, FlappyScene, DodgerScene, BreakerScene, StackScene, SnakeScene, WhackScene, MemoryScene, CatchScene, MathScene, WordScene, PatternScene, QuizScene, ClockScene, ShapesScene, WorldScene, OddScene, FractionsScene, OperatorScene, SimonScene, SlideScene, SudokuScene, RobotScene, SolarScene, SoundOrchardScene, StoryLoomScene, MarketMathsScene, BalanceScene, MelodyScene, CircuitScene, NumberLineScene, AreaScene, AnglesScene, SymmetryScene, CoordsScene, PlaceValueScene, FoodChainScene, GrammarScene, RatioScene, ChanceScene, LanternsScene, BridgesScene, NonogramScene, CratesScene, CrownsScene, FutoshikiScene, TrailsScene, FrostScene, JugsScene, CodeVaultScene, BabytulaScene, BhabhiScene, CheckersScene, ChessScene, LudoScene, SnakesScene, KartsScene, BombsScene, HockeyScene, TanksScene, GolfScene, RelayScene, TideScene, PrismScene, MoonScene, MarbleScene, SpanScene, OrbitScene, SwingScene, GizmoScene],
+  scene: [BootScene, MenuScene, GameScene, GameOverScene, FlappyScene, DodgerScene, BreakerScene, StackScene, SnakeScene, WhackScene, MemoryScene, CatchScene, MathScene, WordScene, PatternScene, QuizScene, ClockScene, ShapesScene, WorldScene, OddScene, FractionsScene, OperatorScene, SimonScene, SlideScene, SudokuScene, RobotScene, SolarScene, SoundOrchardScene, StoryLoomScene, MarketMathsScene, BalanceScene, MelodyScene, CircuitScene, NumberLineScene, AreaScene, AnglesScene, SymmetryScene, CoordsScene, PlaceValueScene, FoodChainScene, GrammarScene, RatioScene, ChanceScene, LanternsScene, BridgesScene, NonogramScene, CratesScene, CrownsScene, FutoshikiScene, TrailsScene, FrostScene, JugsScene, CodeVaultScene, BabytulaScene, BhabhiScene, CheckersScene, ChessScene, LudoScene, SnakesScene, KartsScene, BombsScene, HockeyScene, TanksScene, GolfScene, RelayScene, TideScene, PrismScene, MoonScene, MarbleScene, SpanScene, OrbitScene, SwingScene, GizmoScene, BreachScene],
 };
 
 // Load the bundled font before the first scene draws text. If it is slow or fails, start anyway with the fallback font.
