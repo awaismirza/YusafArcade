@@ -35,14 +35,19 @@
   background:#3b2414f0;border:1px solid #e9b97a80;border-radius:16px;padding:14px 18px;font-weight:800;font-size:clamp(14px,2.6vmin,19px);text-align:center;box-shadow:0 10px 30px #0006}
 
 .gizmo-lab .ar-scrim{background:rgba(30,16,6,.55)}
-.gizmo-lab .gz-card{background:linear-gradient(150deg,#fff6e6f7,#f1dcbcf7);color:var(--ink);border:2px solid #c8925a;max-width:min(620px,94vw)}
+.gizmo-lab .gz-card{background:linear-gradient(150deg,#fff6e6f7,#f1dcbcf7);color:var(--ink);border:2px solid #c8925a;max-width:min(620px,94vw);min-height:0;max-height:94%;overflow:auto;-webkit-overflow-scrolling:touch}
 .gizmo-lab .gz-card h2{color:#7a3a12}
 .gizmo-lab .gz-card p{color:#6b4a2b}
+.gizmo-lab .gz-jumps{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin:0 0 10px;position:sticky;top:0;z-index:2;padding:4px 0 8px;background:linear-gradient(180deg,#fff6e6f7 70%,#fff6e600)}
+.gizmo-lab .gz-jump{min-width:44px;min-height:44px;border-radius:12px;border:2px solid var(--wc);background:var(--wc);color:#1a1008;font-family:inherit;font-weight:800;font-size:15px;cursor:pointer;box-shadow:0 2px 0 #0003;touch-action:manipulation}
+.gizmo-lab .gz-jump.locked{opacity:.45;filter:grayscale(.35)}
+.gizmo-lab .gz-world{scroll-margin-top:56px}
 .gizmo-lab .gz-card h3{margin:12px 0 6px;font-size:clamp(14px,2.6vmin,18px);text-align:left;display:flex;align-items:center;gap:8px}
 .gizmo-lab .gz-card h3 span{width:14px;height:14px;border-radius:4px;display:inline-block}
 .gizmo-lab .gz-levels{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:7px}
+/* pan-y so dragging on tiles still scrolls the long workshop list (manipulation blocked parent scroll). */
 .gizmo-lab .gz-tile{min-height:72px;border-radius:12px;border:2px solid var(--wc);background:#fffaf2;color:var(--ink);font-family:inherit;font-weight:800;cursor:pointer;padding:4px 2px;
-  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;box-shadow:0 3px 0 var(--wc);touch-action:manipulation}
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;box-shadow:0 3px 0 var(--wc);touch-action:pan-y}
 .gizmo-lab .gz-tile b{font-size:20px;line-height:1}
 .gizmo-lab .gz-tile span{font-size:10px;line-height:1.05;opacity:.8}
 .gizmo-lab .gz-tile.locked{background:#e6d6bf;opacity:.6;box-shadow:none}

@@ -485,14 +485,30 @@ export function start(onExit: () => void): () => void {
     const total = progress.stars.reduce((a, b) => a + b, 0);
     el("h2", "", "Gizmo Lab", card);
     el("p", "", `Build chain-reaction machines from parts, then press Run. ⭐ ${total}/${LEVELS.length * 3} · best ${Math.max(total, getBest("gizmo"))}${progress.saved ? "" : "\nProgress can't be saved here, so every level is open."}`, card);
+    // Jump chips keep all fourteen workshops reachable on short screens (new worlds sat below the fold).
+    const jumps = el("div", "gz-jumps", "", card);
+    jumps.dataset.scroll = "1";
+    const sections: HTMLElement[] = [];
     WORLDS.forEach((w, wi) => {
       const end = WORLDS[wi + 1]?.from ?? LEVELS.length;
-      el("h3", "", `<span style="background:${w.color}"></span>${wi + 1}. ${w.name}`, card);
-      const row = el("div", "gz-levels", "", card);
+      const openHere = Array.from({ length: end - w.from }, (_, k) => unlocked(w.from + k)).some(Boolean);
+      const jump = el("button", `gz-jump${openHere ? "" : " locked"}`, `${wi + 1}`, jumps);
+      jump.style.setProperty("--wc", w.color);
+      jump.title = w.name;
+      jump.setAttribute("aria-label", `${wi + 1}. ${w.name}${openHere ? "" : " (locked)"}`);
+      jump.addEventListener("click", () => {
+        gameAudio.unlock();
+        sections[wi]?.scrollIntoView({ block: "start" });
+      });
+      const section = el("section", "gz-world", "", card);
+      section.dataset.world = String(wi);
+      el("h3", "", `<span style="background:${w.color}"></span>${wi + 1}. ${w.name}`, section);
+      const row = el("div", "gz-levels", "", section);
       for (let i = w.from; i < end; i++) {
         const open = unlocked(i);
         const b = el("button", `gz-tile${open ? "" : " locked"}${i === li && prev !== "select" ? " now" : ""}`, `<b>${open ? i - w.from + 1 : "🔒"}</b><span>${LEVELS[i].name}</span>${starRow(progress.stars[i])}`, row);
         b.style.setProperty("--wc", w.color);
+        b.dataset.level = String(i);
         b.setAttribute("aria-label", `${LEVELS[i].name}${open ? "" : " (locked)"}`);
         b.addEventListener("click", () => {
           gameAudio.unlock();
@@ -505,6 +521,7 @@ export function start(onExit: () => void): () => void {
           startLevel(i);
         });
       }
+      sections.push(section);
     });
     if (prev !== "select") {
       const b = el("button", "ar-btn gz-back", "Back to the machine", card);
@@ -514,6 +531,13 @@ export function start(onExit: () => void): () => void {
         cardOpen = false;
       });
     }
+    // Bring the next machine (or current one) into view so workshops 5–14 are not stuck below the fold.
+    const focus = Math.max(0, progress.stars.findIndex((s, i) => s === 0 && unlocked(i)));
+    const focusI = prev === "select" ? focus : li;
+    window.setTimeout(() => {
+      const tile = card.querySelector(`[data-level="${focusI}"]`) as HTMLElement | null;
+      (tile ?? sections[worldOf(focusI)])?.scrollIntoView({ block: "center" });
+    }, 30);
   }
 
   // ---------- dragging parts ----------
