@@ -215,6 +215,20 @@ export function createWorld(stageIndex: number, seed = 1): World {
     };
   });
   const pickups: Pickup[] = level.pickups.map((p) => ({ id: nextId++, x: p.x, z: p.z, kind: p.kind, taken: false }));
+  // Seed a heal potion beside every other foe so vials sit near/on packs from the start.
+  const rng = mulberry32(seed + stage.id * 997);
+  enemies.forEach((e, i) => {
+    if (i % 2 !== 0) return;
+    const ox = (rng() - 0.5) * 1.1;
+    const oz = (rng() - 0.5) * 1.1;
+    let px = e.x + ox;
+    let pz = e.z + oz;
+    if (wallAt(level, px, pz)) {
+      px = e.x;
+      pz = e.z;
+    }
+    pickups.push({ id: nextId++, x: px, z: pz, kind: "health", taken: false });
+  });
   const weapon = owned.includes("pulse") ? "pulse" : owned[0];
   return {
     level,
@@ -240,7 +254,7 @@ export function createWorld(stageIndex: number, seed = 1): World {
     wave: 0,
     wavesLeft: stage.waves ?? 0,
     nextId,
-    rng: mulberry32(seed + stage.id * 997),
+    rng,
     slow: stage.id === 7 ? 0.72 : 1,
     won: false,
     lost: false,
@@ -414,6 +428,21 @@ function hitEnemy(e: Enemy, x: number, y: number, z: number): boolean {
   return Math.hypot(e.x - x, e.z - z) <= def.radius + 0.2;
 }
 
+/** Chance a defeated foe drops a heal potion at/near its corpse. */
+export const POTION_DROP_CHANCE = 0.55;
+export const POTION_HEAL = 35;
+
+function spawnHealPotion(w: World, x: number, z: number): void {
+  // Nudge off walls so the vial sits on walkable floor.
+  let px = x + (w.rng() - 0.5) * 0.7;
+  let pz = z + (w.rng() - 0.5) * 0.7;
+  if (wallAt(w.level, px, pz)) {
+    px = x;
+    pz = z;
+  }
+  w.pickups.push({ id: w.nextId++, x: px, z: pz, kind: "health", taken: false });
+}
+
 function hurtEnemy(w: World, e: Enemy, dmg: number, events: GameEvent[]): void {
   if (!e.alive) return;
   // Shield beetles take half from front — approximate by facing.
@@ -428,6 +457,9 @@ function hurtEnemy(w: World, e: Enemy, dmg: number, events: GameEvent[]): void {
     const def = ENEMIES[e.kind];
     w.player.score += def.score;
     events.push({ type: "kill", kind: e.kind, x: e.x, y: e.y, z: e.z, score: def.score });
+    // Heal potions: heart always drops; other foes drop often.
+    const chance = e.kind === "heart" ? 1 : POTION_DROP_CHANCE;
+    if (w.rng() < chance) spawnHealPotion(w, e.x, e.z);
   }
 }
 
@@ -455,7 +487,7 @@ function tryPickups(w: World, events: GameEvent[]): void {
     if (pk.taken) continue;
     if (Math.hypot(pk.x - p.x, pk.z - p.z) > 0.85) continue;
     pk.taken = true;
-    if (pk.kind === "health") p.hp = Math.min(PLAYER_HP, p.hp + 35);
+    if (pk.kind === "health") p.hp = Math.min(PLAYER_HP, p.hp + POTION_HEAL);
     else if (pk.kind === "ammo") p.ammo = Math.min(MAX_AMMO, p.ammo + 30);
     else if (!p.owned.includes(pk.kind)) {
       p.owned.push(pk.kind);

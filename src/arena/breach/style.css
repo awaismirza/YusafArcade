@@ -31,32 +31,72 @@
   position: absolute;
   left: 50%;
   top: 48%;
-  width: 22px;
-  height: 22px;
-  margin: -11px 0 0 -11px;
+  width: 26px;
+  height: 26px;
+  margin: -13px 0 0 -13px;
   z-index: 18;
   pointer-events: none;
-  opacity: 0.85;
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+.breach-root .br-cross.on {
+  opacity: 0.92;
 }
 .breach-root .br-cross::before,
 .breach-root .br-cross::after {
   content: "";
   position: absolute;
-  background: #e2e8f0;
+  background: #f8fafc;
   border-radius: 2px;
-  box-shadow: 0 0 6px #0ea5e9;
+  box-shadow: 0 0 8px #38bdf8, 0 0 2px #0f172a;
 }
 .breach-root .br-cross::before {
-  left: 9px;
+  left: 11px;
   top: 2px;
   width: 4px;
-  height: 18px;
+  height: 22px;
 }
 .breach-root .br-cross::after {
   left: 2px;
-  top: 9px;
-  width: 18px;
+  top: 11px;
+  width: 22px;
   height: 4px;
+}
+/* Center dot — unified aim / interaction cursor */
+.breach-root .br-cross {
+  background: radial-gradient(circle at center, #38bdf8 0 2px, transparent 3px);
+}
+.breach-root .br-look-zone {
+  position: absolute;
+  right: 0;
+  top: 0;
+  width: 58%;
+  height: 100%;
+  z-index: 12;
+  touch-action: none;
+  /* Invisible hit target for drag-look; FIRE/GUN sit above at z-index 24 */
+  background: transparent;
+}
+.breach-root .br-touch-hint {
+  position: absolute;
+  left: 50%;
+  top: max(56px, calc(env(safe-area-inset-top) + 48px));
+  bottom: auto;
+  transform: translateX(-50%);
+  z-index: 16;
+  font-size: clamp(12px, 2.2vmin, 14px);
+  font-weight: 700;
+  color: #cbd5e1;
+  background: #0f172acc;
+  border: 1px solid #ffffff28;
+  border-radius: 12px;
+  padding: 6px 10px;
+  pointer-events: none;
+  display: none;
+  white-space: nowrap;
+  max-width: 92vw;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .breach-root .br-story {
   position: absolute;

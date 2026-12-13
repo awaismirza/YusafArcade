@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { gameAudio } from "../../audio/sfx";
 import { saveBest } from "../../ui/arcadeKit";
 import { addJoystick, addPadButton, Keys, padSize, type Joystick, type PadButton } from "../kit/controls";
+// Touch layout: left stick = walk/strafe; right half = drag-to-look (pads sit above the look zone).
 import { clamp } from "../kit/math";
 import { startShell } from "../kit/shell";
 import { addLights, Confetti, disposeScene } from "../kit/three";
@@ -12,7 +13,6 @@ import { buildLevel, flashHit, syncCamera, type BreachView } from "./world3d";
 import "./style.css";
 
 const SAVE_KEY = "yusaf-aurora-breach";
-const LOOK_TOUCH = 2.4;
 const LOOK_MOUSE = 0.0022;
 
 const loadProgress = (): number => {
@@ -85,7 +85,13 @@ export function start(onExit: () => void): () => void {
   const hint = el(
     "div",
     "br-hint",
-    "WASD move · Mouse look · Click fire<br>1–4 weapons · Q/E cycle · Esc release mouse",
+    "WASD move · Mouse look · Click fire<br>1–4 weapons · Q/E cycle · Esc release mouse<br>Aim with the crosshair · Walk toward your aim",
+    root
+  );
+  const touchHint = el(
+    "div",
+    "br-touch-hint",
+    "Left stick walk · Drag right to look · FIRE / GUN",
     root
   );
   addExitButton(root, () => {
@@ -93,31 +99,82 @@ export function start(onExit: () => void): () => void {
     onExit();
   });
 
-  // ---- Touch controls ----
+  // ---- Touch controls: left stick walk/strafe; right half drag-to-look ----
   const edgeL = "max(12px, env(safe-area-inset-left))";
   const edgeR = "max(12px, env(safe-area-inset-right))";
   const foot = "max(12px, env(safe-area-inset-bottom))";
   let moveStick: Joystick | null = null;
-  let lookStick: Joystick | null = null;
   let fireBtn: PadButton | null = null;
   let cycleBtn: PadButton | null = null;
+  let lookZone: HTMLElement | null = null;
+  let lookZoneOff: (() => void) | null = null;
+  let touchLookId: number | null = null;
+  let touchLookX = 0;
+  let touchLookY = 0;
 
   const mountPads = (): void => {
     disposePads();
     if (shell.desktop) return;
+    // Transparent right-half zone: press-and-drag rotates the camera (natural mobile FPS look).
+    lookZone = el("div", "br-look-zone", "", root);
+    lookZone.setAttribute("aria-label", "Drag to look");
+    const onLookDown = (e: PointerEvent): void => {
+      if (touchLookId !== null) return;
+      if (e.pointerType === "mouse") return;
+      touchLookId = e.pointerId;
+      touchLookX = e.clientX;
+      touchLookY = e.clientY;
+      try {
+        lookZone!.setPointerCapture(e.pointerId);
+      } catch {
+        /* older Safari */
+      }
+      e.preventDefault();
+      gameAudio.unlock();
+    };
+    const onLookMove = (e: PointerEvent): void => {
+      if (e.pointerId !== touchLookId) return;
+      const dx = e.clientX - touchLookX;
+      const dy = e.clientY - touchLookY;
+      touchLookX = e.clientX;
+      touchLookY = e.clientY;
+      // Finger sideways = yaw; vertical drag = pitch (same feel as desktop mouse look).
+      lookDx += dx * LOOK_MOUSE * 1.35;
+      lookDy -= dy * LOOK_MOUSE * 1.35;
+      e.preventDefault();
+    };
+    const onLookUp = (e: PointerEvent): void => {
+      if (e.pointerId !== touchLookId) return;
+      touchLookId = null;
+    };
+    lookZone.addEventListener("pointerdown", onLookDown);
+    lookZone.addEventListener("pointermove", onLookMove);
+    lookZone.addEventListener("pointerup", onLookUp);
+    lookZone.addEventListener("pointercancel", onLookUp);
+    lookZone.addEventListener("lostpointercapture", onLookUp);
+    lookZoneOff = () => {
+      lookZone?.removeEventListener("pointerdown", onLookDown);
+      lookZone?.removeEventListener("pointermove", onLookMove);
+      lookZone?.removeEventListener("pointerup", onLookUp);
+      lookZone?.removeEventListener("pointercancel", onLookUp);
+      lookZone?.removeEventListener("lostpointercapture", onLookUp);
+    };
+
     moveStick = addJoystick(root, { left: edgeL, bottom: foot }, "#38bdf8", 1.15);
-    lookStick = addJoystick(root, { right: edgeR, bottom: foot }, "#a78bfa", 1.15);
-    fireBtn = addPadButton(root, { right: edgeR, bottom: `calc(${foot} + ${padSize(1.15)} + 14px)` }, "FIRE", "#ef4444", 0.95);
+    fireBtn = addPadButton(root, { right: edgeR, bottom: foot }, "FIRE", "#ef4444", 0.95);
     cycleBtn = addPadButton(
       root,
-      { right: `calc(${edgeR} + ${padSize(0.95)} + 10px)`, bottom: `calc(${foot} + ${padSize(1.15)} + 14px)` },
+      { right: `calc(${edgeR} + ${padSize(0.95)} + 10px)`, bottom: foot },
       "GUN",
       "#0ea5e9",
       0.75
     );
+    // Pads must sit above the look zone so FIRE/GUN capture their own finger.
+    for (const pad of [moveStick.el, fireBtn.el, cycleBtn.el]) {
+      pad.style.zIndex = "24";
+    }
     for (const [pad, label] of [
       [moveStick.el, "Move"],
-      [lookStick.el, "Look"],
       [fireBtn.el, "Fire"],
       [cycleBtn.el, "Change weapon"],
     ] as const) {
@@ -126,11 +183,15 @@ export function start(onExit: () => void): () => void {
     }
   };
   const disposePads = (): void => {
+    lookZoneOff?.();
+    lookZoneOff = null;
+    lookZone?.remove();
+    lookZone = null;
+    touchLookId = null;
     moveStick?.dispose();
-    lookStick?.dispose();
     fireBtn?.dispose();
     cycleBtn?.dispose();
-    moveStick = lookStick = null;
+    moveStick = null;
     fireBtn = cycleBtn = null;
   };
   shell.addCleanup(disposePads);
@@ -211,7 +272,9 @@ export function start(onExit: () => void): () => void {
   const setHudVisible = (v: boolean): void => {
     hudBar.style.display = v ? "flex" : "none";
     cross.style.display = v ? "block" : "none";
+    cross.classList.toggle("on", v);
     hint.style.display = v && shell.desktop ? "block" : "none";
+    touchHint.style.display = v && !shell.desktop ? "block" : "none";
   };
 
   const cleanupLevel = (): void => {
@@ -306,7 +369,12 @@ export function start(onExit: () => void): () => void {
         window.setTimeout(() => dmg.classList.remove("on"), 180);
       } else if (ev.type === "pickup") {
         gameAudio.coin();
-        toast(root, ev.kind === "health" ? "+HP" : ev.kind === "ammo" ? "+Ammo" : `Got ${WEAPONS[ev.kind as WeaponId].name}`, 800, "#4ade80");
+        toast(
+          root,
+          ev.kind === "health" ? "+Heal potion" : ev.kind === "ammo" ? "+Ammo" : `Got ${WEAPONS[ev.kind as WeaponId].name}`,
+          800,
+          "#4ade80"
+        );
       } else if (ev.type === "wave") {
         toast(root, `Wave ${ev.n}`, 900, "#f97316");
       } else if (ev.type === "core") {
@@ -429,14 +497,9 @@ export function start(onExit: () => void): () => void {
 
     if (moveStick) {
       const v = moveStick.vec();
-      // Stick y is screen-down; invert for forward.
+      // Stick y is screen-down; invert for forward. Movement is relative to look/crosshair yaw.
       forward += -v.y;
       strafe += v.x;
-    }
-    if (lookStick) {
-      const v = lookStick.vec();
-      lookDx += v.x * LOOK_TOUCH * (1 / 60);
-      lookDy += -v.y * LOOK_TOUCH * (1 / 60);
     }
     if (fireBtn?.held() || fireBtn?.pressed()) fire = true;
     if (cycleBtn?.pressed()) cycle = 1;
