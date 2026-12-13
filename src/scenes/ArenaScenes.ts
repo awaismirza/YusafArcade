@@ -57,3 +57,4 @@ export const SpanScene = arenaScene("Span", "Unrolling blueprints…", () => imp
 export const OrbitScene = arenaScene("Orbit", "Charting the orbits…", () => import("../arena/orbit/app"));
 export const SwingScene = arenaScene("Swing", "Coiling the rope…", () => import("../arena/swing/app"));
 export const GizmoScene = arenaScene("Gizmo", "Winding the gizmos…", () => import("../arena/gizmo/app"));
+export const BreachScene = arenaScene("Breach", "Charging the Pulse Blaster…", () => import("../arena/breach/app"));
