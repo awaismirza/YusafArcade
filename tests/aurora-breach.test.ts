@@ -42,6 +42,7 @@ check("campaign has exactly 10 stages with maps, story and unlocks", () => {
     for (const row of s.map) assert.equal(row.length, width, `${s.name}: jagged map`);
     assert.ok(s.unlock.includes("pulse"), s.name);
     assert.equal(s.palette.length, 4);
+    assert.ok(s.biome && s.biome.length > 2, `${s.name}: missing forest biome`);
   }
   assert.ok(STAGES[2].unlock.includes("scatter"));
   assert.ok(STAGES[5].unlock.includes("rail"));
