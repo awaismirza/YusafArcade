@@ -283,9 +283,19 @@ function enemyMesh(kind: EnemyKind): THREE.Object3D {
 function pickupMesh(kind: Pickup["kind"]): THREE.Object3D {
   const g = new THREE.Group();
   if (kind === "health") {
-    g.add(shadowed(new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.35, 0.12), mat(0xf8fafc, { metalness: 0.2 }))));
-    g.add(shadowed(new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.55, 0.14), mat(0xef4444, { emissive: 0xb91c1c, emissiveIntensity: 0.45 }))));
-    g.add(shadowed(new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.12, 0.14), mat(0xef4444, { emissive: 0xb91c1c, emissiveIntensity: 0.45 }))));
+    // Heal potion vial (kept tiny so environment workers can still rewrite scenery freely).
+    const bottle = shadowed(new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.14, 0.42, 10), mat(0xf87171, { transparent: true, opacity: 0.85, emissive: 0xb91c1c, emissiveIntensity: 0.35 })));
+    bottle.position.y = 0.05;
+    g.add(bottle);
+    const neck = shadowed(new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 0.14, 8), mat(0xf8fafc, { metalness: 0.2 })));
+    neck.position.y = 0.32;
+    g.add(neck);
+    const crossV = shadowed(new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.18, 0.05), mat(0xfef2f2, { emissive: 0xfca5a5, emissiveIntensity: 0.5 })));
+    crossV.position.y = 0.06;
+    g.add(crossV);
+    const crossH = shadowed(new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.05, 0.05), mat(0xfef2f2, { emissive: 0xfca5a5, emissiveIntensity: 0.5 })));
+    crossH.position.y = 0.06;
+    g.add(crossH);
   } else if (kind === "ammo") {
     const crate = shadowed(new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.28, 0.4), mat(0x92400e, { metalness: 0.25, roughness: 0.55, map: barkMap() })));
     g.add(crate);

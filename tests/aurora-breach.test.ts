@@ -9,6 +9,8 @@ import {
   moveCircle,
   parseStage,
   PLAYER_HP,
+  POTION_DROP_CHANCE,
+  POTION_HEAL,
   reachable,
   step,
   TILE,
@@ -155,11 +157,56 @@ check("weapon table and enemy table are complete", () => {
   }
   assert.equal(WEAPONS.rail.speed, 0, "rail is hitscan");
   assert.ok(WEAPONS.nova.blast > 0);
+  assert.equal((WEAPONS as Record<string, unknown>).sword, undefined, "no sword weapon");
   for (const k of Object.keys(ENEMIES) as (keyof typeof ENEMIES)[]) {
     assert.ok(ENEMIES[k].hp >= 1);
     assert.ok(ENEMIES[k].radius > 0);
   }
   assert.equal(PLAYER_HP, 100);
+  assert.ok(POTION_DROP_CHANCE > 0 && POTION_DROP_CHANCE <= 1);
+  assert.equal(POTION_HEAL, 35);
+});
+
+check("heal potions seed near monsters and drop on kill", () => {
+  const w = createWorld(0, 21);
+  const mapHealth = w.level.pickups.filter((p) => p.kind === "health").length;
+  const liveHealth = w.pickups.filter((p) => p.kind === "health" && !p.taken).length;
+  assert.ok(liveHealth > mapHealth, "potions seeded beside foes");
+
+  // Chronophage Heart always drops a vial on death.
+  for (const e of w.enemies) e.alive = false;
+  const boss = w.enemies[0];
+  boss.alive = true;
+  boss.kind = "heart";
+  boss.hp = 1;
+  boss.x = w.player.x;
+  boss.z = w.player.z + 1.4;
+  boss.y = ENEMIES.heart.radius;
+  boss.cooldown = 99;
+  w.player.yaw = 0;
+  w.player.pitch = 0;
+  w.player.weapon = "pulse";
+  w.player.ammo = 40;
+  w.player.invuln = 99;
+  const n0 = w.pickups.filter((p) => p.kind === "health").length;
+  for (let i = 0; i < 90; i++) {
+    step(w, { ...idle, fire: true }, 1 / 60);
+    boss.x = w.player.x;
+    boss.z = w.player.z + 1.4;
+    boss.cooldown = 99;
+    if (!boss.alive) break;
+  }
+  assert.equal(boss.alive, false, "heart should die");
+  const n1 = w.pickups.filter((p) => p.kind === "health").length;
+  assert.ok(n1 > n0, "heart kill drops a heal potion");
+
+  w.player.hp = 40;
+  const vial = w.pickups.find((p) => p.kind === "health" && !p.taken)!;
+  w.player.x = vial.x;
+  w.player.z = vial.z;
+  const ev = step(w, idle, 1 / 60);
+  assert.ok(ev.some((e) => e.type === "pickup" && e.kind === "health"));
+  assert.equal(w.player.hp, Math.min(PLAYER_HP, 40 + POTION_HEAL));
 });
 
 check("wave stages spawn extra enemies after a clear", () => {
